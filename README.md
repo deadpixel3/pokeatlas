@@ -1,6 +1,6 @@
-# PokéAtlas: FireRed, LeafGreen & Emerald
+# PokéAtlas: FireRed, LeafGreen, Emerald & HeartGold/SoulSilver
 
-One site for playing the Gen 3 GBA games: an interactive map, a walkthrough, a Pokédex, a team builder and a type chart, with a switch between **Pokémon FireRed & LeafGreen** (Kanto + Sevii Islands) and **Pokémon Emerald** (Hoenn).
+One site for playing the Gen 3 & Gen 4 Pokémon games: an interactive map, a walkthrough, a Pokédex, a team builder and a type chart, with a switch between **Pokémon FireRed & LeafGreen** (Kanto + Sevii Islands), **Pokémon Emerald** (Hoenn), and **Pokémon HeartGold & SoulSilver** (Johto + Kanto).
 
 Live: https://deadpixel3.github.io/pokeatlas/
 
@@ -58,6 +58,13 @@ python3 -I scripts/build_frlg_dex.py   # Pokédex -> assets/data/frlg/dex.js
 Emerald is read from a clean Pokémon Emerald (USA) ROM, using the [pret/pokeemerald](https://github.com/pret/pokeemerald) decomp in `.repo/pokeemerald` for constant and map names:
 ```bash
 .venv/bin/python scripts/emerald/build_emerald_data.py "/path/to/Pokemon - Emerald Version (USA).gba"
+```
+
+HeartGold & SoulSilver is rendered directly from the 3D map models and textures in a Pokémon HeartGold (USA) NDS ROM, using [pret/pokeheartgold](https://github.com/pret/pokeheartgold) in `.repo/pokeheartgold` for metadata and SoulSilver encounter differences:
+```bash
+.venv/bin/python scripts/hgss/extract_sprites.py "Pokemon - HeartGold Version (USA).nds"
+.venv/bin/python scripts/hgss/build_hgss_dex.py "Pokemon - HeartGold Version (USA).nds"
+.venv/bin/python scripts/hgss/build_hgss_data.py "Pokemon - HeartGold Version (USA).nds"
 ```
 
 Then wrap the data and cut the map tiles:

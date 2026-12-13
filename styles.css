@@ -19,6 +19,7 @@
   color-scheme: dark;
 }
 body[data-game="emerald"] { --accent: #10b981; --accent2: #0ea5e9; }
+body[data-game="hgss"] { --accent: #eab308; --accent2: #38bdf8; }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); overflow: hidden; }
 a { color: inherit; }
@@ -85,6 +86,8 @@ img { image-rendering: pixelated; }
 .version-toggle button.active, .ver-btn-z.active { color: #fff; background: #334155; }
 .version-toggle .fr.active { background: #dc2626; }
 .version-toggle .lg.active { background: #16a34a; }
+.version-toggle .hg.active { background: #d97706; }
+.version-toggle .ss.active { background: #475569; }
 .version-toggle.mini { margin: 8px 0; }
 .progress-header { display: flex; justify-content: space-between; align-items: baseline; }
 .progress-count { font-size: 13px; font-weight: 600; color: var(--accent); }
@@ -259,6 +262,8 @@ body[data-view]:not([data-view="map"]) .map-only { display: none; }
 .ver-pill { font-size: 9px; font-weight: 800; padding: 1px 4px; border-radius: 4px; }
 .ver-pill.fr.on { background: #dc2626; color: #fff; }
 .ver-pill.lg.on { background: #16a34a; color: #fff; }
+.ver-pill.hg.on { background: #d97706; color: #fff; }
+.ver-pill.ss.on { background: #64748b; color: #fff; }
 .ver-pill.off { background: var(--bg2); color: #475569; }
 .zone-markers { display: flex; flex-direction: column; gap: 2px; }
 .zone-mk { display: flex; align-items: center; gap: 8px; text-decoration: none; font-size: 13px; padding: 3px 6px; border-radius: 6px; }

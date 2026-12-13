@@ -4,4 +4,6 @@ __pycache__/
 *.pyc
 .venv/
 *.gba
+*.nds
 *.zip
+scripts/hgss/libraster.dylib

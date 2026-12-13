@@ -397,14 +397,14 @@
       pushHistory();
       MV.loadLayer(e.target.value, true);
     });
-    document.querySelectorAll(".ver-btn").forEach((b) =>
-      b.addEventListener("click", () => {
-        PX.state.ver = b.dataset.ver;
-        PX.savePrefs();
-        renderVersion();
-        if (MV._zoneOpen) MV.openZone(MV._zoneOpen);
-      })
-    );
+    $("version-section").addEventListener("click", (e) => {
+      const b = e.target.closest(".ver-btn");
+      if (!b) return;
+      PX.state.ver = b.dataset.ver;
+      PX.savePrefs();
+      renderVersion();
+      if (MV._zoneOpen) MV.openZone(MV._zoneOpen);
+    });
     $("chk-hide-found").addEventListener("change", (e) => {
       PX.state.hideFound = e.target.checked;
       PX.savePrefs();
@@ -477,8 +477,18 @@
 
   function renderVersion() {
     const vers = data().meta.versions || ["E"];
-    $("version-section").style.display = vers.length > 1 ? "" : "none";
-    document.querySelectorAll(".ver-btn").forEach((b) => b.classList.toggle("active", b.dataset.ver === PX.state.ver));
+    const sec = $("version-section");
+    sec.style.display = vers.length > 1 ? "" : "none";
+    if (vers.length <= 1) return;
+    if (PX.state.ver !== "BOTH" && !vers.includes(PX.state.ver)) PX.state.ver = "BOTH";
+    const grp = sec.querySelector(".version-toggle");
+    grp.innerHTML = ["BOTH", ...vers]
+      .map((v) => {
+        const cls = v === "BOTH" ? "" : v.toLowerCase();
+        const label = v === "BOTH" ? "Both" : (PX.VER_LABELS && PX.VER_LABELS[v]) || v;
+        return `<button class="ver-btn ${cls} ${PX.state.ver === v ? "active" : ""}" data-ver="${v}">${esc(label)}</button>`;
+      })
+      .join("");
   }
 
   function populateLayerSelect() {
@@ -1022,8 +1032,9 @@
       }
     }
 
-    if (m.target) {
-      html += `<button class="primary-btn" id="btn-go-target">Enter ${esc(m.title)} →</button>`;
+    const tgt = m.target || m.targetPoint;
+    if (tgt) {
+      html += `<button class="primary-btn" id="btn-go-target">Go to ${esc(tgt.name || m.title)} →</button>`;
     }
     if (PX.CATEGORIES[m.category]?.count) {
       const f = PX.isFound(m.id);
@@ -1043,10 +1054,10 @@
         refreshMarker(m.id);
       });
     const bt = $("btn-go-target");
-    if (bt)
+    if (bt && tgt)
       bt.addEventListener("click", () => {
         pushHistory();
-        MV.flyTo(m.target.layer, m.target.x, m.target.y, 0.5);
+        MV.flyTo(tgt.layer, tgt.x, tgt.y, 0.5);
         PX.closeDrawer();
       });
     $("btn-copy-link").addEventListener("click", () => {

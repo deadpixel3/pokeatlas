@@ -823,6 +823,18 @@ def finalize_emerald():
     print("emerald: map.js updated", len(data["markers"]), "markers")
 
 
+def finalize_hgss():
+    p = DATA / "hgss" / "map.js"
+    if not p.exists():
+        return
+    data = load_js(p, "map")
+    tile_layers("hgss", data["layers"])
+    data["meta"]["totalMarkers"] = len(data["markers"])
+    write_js(p, "hgss", "map", data)
+    print("hgss: map.js updated", len(data["markers"]), "markers")
+
+
 if __name__ == "__main__":
     finalize_frlg()
     finalize_emerald()
+    finalize_hgss()

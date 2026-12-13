@@ -6,9 +6,12 @@
   PX.BUILD = ((document.currentScript && document.currentScript.src.match(/[?&]v=([^&]+)/)) || [])[1] || "0";
 
   PX.GAMES = {
-    frlg: { id: "frlg", label: "FireRed & LeafGreen", short: "FRLG", files: ["map", "dex", "guide"], accent: "#f97316" },
-    emerald: { id: "emerald", label: "Emerald", short: "Emerald", files: ["map", "dex", "guide"], accent: "#10b981" },
+    frlg: { id: "frlg", label: "FireRed & LeafGreen", short: "FRLG", files: ["map", "dex", "guide"], accent: "#f97316", gen: 3 },
+    emerald: { id: "emerald", label: "Emerald", short: "Emerald", files: ["map", "dex", "guide"], accent: "#10b981", gen: 3 },
+    hgss: { id: "hgss", label: "HeartGold & SoulSilver", short: "HGSS", files: ["map", "dex", "guide"], accent: "#eab308", gen: 4 },
   };
+
+  PX.VER_LABELS = { FR: "FireRed", LG: "LeafGreen", HG: "HeartGold", SS: "SoulSilver" };
 
   PX.state = {
     game: null,
@@ -36,8 +39,12 @@
 
   PX.ENC_LABELS = {
     land: "🌿 Grass / Cave",
+    land_morn: "🌅 Morning Grass",
+    land_day: "☀️ Day Grass",
+    land_nite: "🌙 Night Grass",
     water: "🌊 Surfing",
     rock_smash: "🪨 Rock Smash",
+    headbutt: "🌳 Headbutt Trees",
     old_rod: "🎣 Old Rod",
     good_rod: "🎣 Good Rod",
     super_rod: "🎣 Super Rod",
@@ -376,7 +383,7 @@
     const enc = z.encounters || {};
     const versions = Object.keys(enc);
     const multi = versions.length > 1;
-    const order = ["land", "water", "rock_smash", "old_rod", "good_rod", "super_rod", "special_fishing"];
+    const order = ["land", "land_morn", "land_day", "land_nite", "water", "rock_smash", "headbutt", "old_rod", "good_rod", "super_rod", "special_fishing"];
     const showVers = multi && ver === "BOTH" ? versions : multi ? [ver] : versions;
     let html = "";
     for (const method of order) {
