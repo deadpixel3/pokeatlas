@@ -25,6 +25,7 @@
     selectedId: null,
     _dragging: false,
     _longPressedId: null,
+    _suppressClickUntil: 0,
   });
 
   const CRS = L.extend({}, L.CRS.Simple, { transformation: new L.Transformation(1, 0, 1, 0) });
@@ -58,7 +59,7 @@
 
   MV.init = () => {
     if (MV.map) return;
-    MV.canvasRenderer = L.canvas({ padding: 0.5 });
+    MV.canvasRenderer = L.canvas({ padding: 0.5, tolerance: TOUCH ? 18 : 10 });
     MV.map = L.map("leaflet-map", {
       crs: CRS,
       minZoom: -5,
@@ -77,6 +78,9 @@
       renderer: MV.canvasRenderer,
       maxBoundsViscosity: 0.6,
     });
+    if (MV.map.dragging && MV.map.dragging._draggable) {
+      MV.map.dragging._draggable.options.clickTolerance = TOUCH ? 14 : 8;
+    }
     MV.map.setView([0, 0], 0); // mark loaded so invalidateSize works while hidden
     L.control.zoom({ position: "bottomright" }).addTo(MV.map);
     const Fit = L.Control.extend({
@@ -138,6 +142,14 @@
       if (!TOUCH && PX.state.showZones) updateZoneHover(e.latlng.lng, e.latlng.lat);
     });
     MV.map.on("click", (e) => {
+      if (Date.now() < MV._suppressClickUntil) return;
+      if (e.containerPoint) {
+        const hitId = findMarkerAtPoint(e.containerPoint.x, e.containerPoint.y, hitRadius(false));
+        if (hitId) {
+          MV.selectMarker(hitId);
+          return;
+        }
+      }
       const x = e.latlng.lng,
         y = e.latlng.lat;
       if (PX.state.showZones) {
@@ -149,7 +161,7 @@
       }
       MV.showLinksAt(x, y);
     });
-    if (TOUCH) bindDelegatedTouchLongPress();
+    bindTouchInteraction();
     if (window.ResizeObserver) {
       let resizeRaf = 0;
       new ResizeObserver(() => {
@@ -168,47 +180,186 @@
     bindSidebar();
   };
 
-  function bindDelegatedTouchLongPress() {
+  function hitRadius(isTouch) {
+    const far = MV.map && MV.map.getZoom() < -2.6;
+    if (isTouch) return far ? 24 : 28;
+    return far ? 15 : 22;
+  }
+
+  function findMarkerAtPoint(px, py, maxDist, directId = null) {
+    if (!MV.map) return null;
+    let bestId = null;
+    let bestDist = maxDist;
+    let directDist = Infinity;
+
+    for (const id of Object.keys(MV.leafletMarkers)) {
+      const lm = MV.leafletMarkers[id];
+      const m = lm && lm._m;
+      if (!m) continue;
+      const pt = MV.map.latLngToContainerPoint(lm.getLatLng());
+      const d = Math.hypot(pt.x - px, pt.y - py);
+      if (id === directId) directDist = d;
+      if (d < bestDist) {
+        bestDist = d;
+        bestId = id;
+      }
+    }
+
+    if (directId && directDist <= maxDist && directDist <= bestDist + 4) {
+      return directId;
+    }
+    return bestId;
+  }
+
+  function findMarkerAtClient(clientX, clientY, maxDist, directId = null) {
+    if (!MV.map) return null;
+    const rect = MV.map.getContainer().getBoundingClientRect();
+    return findMarkerAtPoint(clientX - rect.left, clientY - rect.top, maxDist, directId);
+  }
+
+  function bindTouchInteraction() {
     const container = $("leaflet-map");
-    let timer = 0,
-      sx = 0,
-      sy = 0;
-    const cancel = () => {
+    const TAP_SLOP = 14;
+    let active = false;
+    let multiTouch = false;
+    let moved = false;
+    let longPressed = false;
+    let timer = 0;
+    let sx = 0,
+      sy = 0,
+      lx = 0,
+      ly = 0;
+    let startTime = 0;
+    let startMid = null;
+    let pressedEl = null;
+
+    const clearTimer = () => {
       if (timer) {
         clearTimeout(timer);
         timer = 0;
       }
     };
+
+    const clearPressed = () => {
+      if (pressedEl) {
+        pressedEl.classList.remove("pressed");
+        pressedEl = null;
+      }
+    };
+
+    const cancelGesture = () => {
+      clearTimer();
+      clearPressed();
+      moved = true;
+    };
+
+    const reset = () => {
+      clearTimer();
+      clearPressed();
+      active = false;
+      multiTouch = false;
+      moved = false;
+      longPressed = false;
+      startMid = null;
+    };
+
+    MV.map.on("dragstart", cancelGesture);
+    MV.map.on("zoomstart", cancelGesture);
+
     container.addEventListener("touchstart", (ev) => {
-      cancel();
-      if (ev.touches.length !== 1) return;
-      const mkEl = ev.target.closest(".mk[data-mid]");
-      if (!mkEl) return;
-      const mid = mkEl.dataset.mid;
-      const m = PX.state.data && PX.state.data.markersById[mid];
-      if (!m || !PX.CATEGORIES[m.category]?.count) return;
+      clearTimer();
+      clearPressed();
+      const targetEl = ev.target && ev.target.closest ? ev.target : null;
+      if ((targetEl && targetEl.closest(".leaflet-control")) || document.body.classList.contains("sidebar-open")) {
+        active = false;
+        return;
+      }
+      if (ev.touches.length !== 1) {
+        multiTouch = true;
+        return;
+      }
       const t0 = ev.touches[0];
-      sx = t0.clientX;
-      sy = t0.clientY;
-      timer = setTimeout(() => {
-        timer = 0;
-        PX.toggleFound(mid);
-        refreshMarker(mid);
-        MV._longPressedId = mid;
-        setTimeout(() => {
-          if (MV._longPressedId === mid) MV._longPressedId = null;
-        }, 500);
-        navigator.vibrate && navigator.vibrate(15);
-        PX.toast(PX.isFound(mid) ? "Marked as found" : "Unmarked");
-      }, 550);
+      active = true;
+      multiTouch = false;
+      moved = false;
+      longPressed = false;
+      sx = lx = t0.clientX;
+      sy = ly = t0.clientY;
+      startTime = Date.now();
+
+      const directEl = targetEl ? targetEl.closest(".mk[data-mid], .mk-wrap") : null;
+      const directMid = directEl ? directEl.dataset.mid || directEl.querySelector(".mk[data-mid]")?.dataset.mid || null : null;
+      startMid = findMarkerAtClient(sx, sy, hitRadius(true), directMid);
+
+      if (startMid) {
+        const lm = MV.leafletMarkers[startMid];
+        const mkEl = lm && lm._icon ? lm._icon.querySelector(".mk") : null;
+        if (mkEl) {
+          pressedEl = mkEl;
+          mkEl.classList.add("pressed");
+        }
+        const m = PX.state.data && PX.state.data.markersById[startMid];
+        if (m && PX.CATEGORIES[m.category]?.count) {
+          const mid = startMid;
+          timer = setTimeout(() => {
+            timer = 0;
+            clearPressed();
+            longPressed = true;
+            PX.toggleFound(mid);
+            refreshMarker(mid);
+            MV._longPressedId = mid;
+            MV._suppressClickUntil = Date.now() + 700;
+            setTimeout(() => {
+              if (MV._longPressedId === mid) MV._longPressedId = null;
+            }, 700);
+            navigator.vibrate && navigator.vibrate(15);
+            PX.toast(PX.isFound(mid) ? "Marked as found" : "Unmarked");
+          }, 550);
+        }
+      }
     }, { passive: true });
+
     container.addEventListener("touchmove", (ev) => {
-      if (!timer) return;
+      if (!active) return;
+      if (ev.touches.length !== 1) {
+        multiTouch = true;
+        cancelGesture();
+        return;
+      }
       const t0 = ev.touches[0];
-      if (!t0 || Math.abs(t0.clientX - sx) > 8 || Math.abs(t0.clientY - sy) > 8) cancel();
+      lx = t0.clientX;
+      ly = t0.clientY;
+      if (!moved && Math.hypot(lx - sx, ly - sy) > TAP_SLOP) {
+        cancelGesture();
+      }
     }, { passive: true });
-    container.addEventListener("touchend", cancel, { passive: true });
-    container.addEventListener("touchcancel", cancel, { passive: true });
+
+    container.addEventListener("touchend", (ev) => {
+      clearTimer();
+      clearPressed();
+      if (!active) return;
+      if (ev.touches.length > 0) return;
+
+      const wasTap = !multiTouch && !moved && !longPressed && Date.now() - startTime < 550;
+      const savedStartMid = startMid;
+      const endTouch = ev.changedTouches && ev.changedTouches[0];
+      const ex = endTouch ? endTouch.clientX : lx;
+      const ey = endTouch ? endTouch.clientY : ly;
+      reset();
+
+      if (!wasTap) return;
+
+      const directEl = ev.target && ev.target.closest ? ev.target.closest(".mk[data-mid], .mk-wrap") : null;
+      const directMid = directEl ? directEl.dataset.mid || directEl.querySelector(".mk[data-mid]")?.dataset.mid || null : null;
+      const mid = findMarkerAtClient(ex, ey, hitRadius(true), directMid) || savedStartMid;
+      if (mid) {
+        if (ev.cancelable) ev.preventDefault();
+        MV._suppressClickUntil = Date.now() + 650;
+        MV.selectMarker(mid);
+      }
+    }, { passive: false });
+
+    container.addEventListener("touchcancel", reset, { passive: true });
   }
 
   function updateZoomClass() {
@@ -217,7 +368,22 @@
     el.classList.toggle("z-far", z < -2.6);
     el.classList.toggle("z-mid", z >= -2.6 && z < -1.2);
     el.classList.toggle("z-near", z >= -1.2);
-    el.style.setProperty("--mk", z < -2.6 ? 0.5 : z < -1.6 ? 0.66 : z < -0.6 ? 0.85 : 1);
+    const scale = TOUCH
+      ? z < -2.6
+        ? 0.72
+        : z < -1.6
+        ? 0.8
+        : z < -0.6
+        ? 0.92
+        : 1.06
+      : z < -2.6
+      ? 0.58
+      : z < -1.6
+      ? 0.74
+      : z < -0.6
+      ? 0.88
+      : 1;
+    el.style.setProperty("--mk", scale);
   }
 
   function data() {
@@ -585,14 +751,15 @@
   function makeIcon(m) {
     const { c, img } = markerVisual(m);
     const found = PX.isFound(m.id);
+    const hit = TOUCH ? 44 : 36;
     const inner = img
       ? `<img src="${esc(img)}" alt="" draggable="false" decoding="async" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'mk-emoji',textContent:'${c.icon}'}))" />`
       : `<span class="mk-emoji">${c.icon}</span>`;
     return L.divIcon({
       className: "mk-wrap",
       html: `<div class="mk cat-${m.category} ${found ? "found" : ""} ${m.category === "hidden_item" ? "hidden-item" : ""}" data-mid="${esc(m.id)}" style="--cc:${c.color}">${inner}</div>`,
-      iconSize: [30, 30],
-      iconAnchor: [15, 15],
+      iconSize: [hit, hit],
+      iconAnchor: [hit / 2, hit / 2],
     });
   }
 
@@ -600,7 +767,7 @@
     const c = PX.CATEGORIES[m.category] || { color: "#64748b" };
     const found = PX.isFound(m.id);
     return {
-      radius: selected ? 7 : 5,
+      radius: selected ? (TOUCH ? 8.5 : 7.5) : TOUCH ? 6 : 5,
       color: selected ? "#ffffff" : "#000000",
       weight: selected ? 2.5 : 1.5,
       fillColor: found ? "#64748b" : c.color,
@@ -614,10 +781,20 @@
         `<b>${esc(m.title)}</b><br><span>${esc((PX.CATEGORIES[m.category] || {}).label || "")} · ${esc(m.map || "")}</span>`,
         { direction: "top", offset: [0, lm._isCanvas ? -6 : -14], className: "mk-tip", opacity: 1 }
       );
-    lm.on("click", () => {
+    lm.on("click", (e) => {
+      if (Date.now() < MV._suppressClickUntil) return;
       if (MV._longPressedId === m.id) {
         MV._longPressedId = null;
         return;
+      }
+      const hitVisible = !lm._isCanvas && e?.originalEvent?.target?.closest?.(".mk[data-mid]");
+      const isMouse = e?.originalEvent?.pointerType === "mouse" || !TOUCH;
+      if (e && e.containerPoint && (!hitVisible || !isMouse)) {
+        const bestId = findMarkerAtPoint(e.containerPoint.x, e.containerPoint.y, hitRadius(!isMouse), hitVisible ? m.id : null);
+        if (bestId) {
+          MV.selectMarker(bestId);
+          return;
+        }
       }
       MV.selectMarker(m.id);
     });
@@ -744,7 +921,10 @@
     document.querySelectorAll(".mk.selected").forEach((e) => e.classList.remove("selected"));
     if (MV._highlightedId) {
       const prev = MV.leafletMarkers[MV._highlightedId];
-      if (prev && prev._isCanvas && prev._m) prev.setStyle(circleStyle(prev._m, false));
+      if (prev) {
+        if (prev._isCanvas && prev._m) prev.setStyle(circleStyle(prev._m, false));
+        else if (prev.setZIndexOffset) prev.setZIndexOffset(0);
+      }
       MV._highlightedId = null;
     }
   }
@@ -759,6 +939,7 @@
       lm.bringToFront();
     } else if (lm._icon) {
       lm._icon.querySelector(".mk")?.classList.add("selected");
+      if (lm.setZIndexOffset) lm.setZIndexOffset(1000);
     }
   }
 
@@ -791,8 +972,10 @@
     if (fly) {
       pushHistory();
       MV.flyTo(m.layer, m.x, m.y, Math.max(MV.map.getZoom(), 0));
+      setTimeout(() => highlight(id), 50);
+    } else {
+      highlight(id);
     }
-    setTimeout(() => highlight(id), 50);
     const c = PX.CATEGORIES[m.category] || { label: m.category, color: "#64748b", icon: "•" };
     const { img } = markerVisual(m);
     let html = `<div class="drawer-hero">
@@ -845,7 +1028,7 @@
     if (PX.CATEGORIES[m.category]?.count) {
       const f = PX.isFound(m.id);
       html += `<button class="found-btn ${f ? "is-found" : ""}" id="btn-found">${f ? "✓ Found — click to unmark" : "Mark as found"}</button>
-        <div class="muted small center">Tip: right-click a marker to toggle found</div>`;
+        <div class="muted small center">Tip: ${TOUCH ? "long-press" : "right-click"} a marker to toggle found</div>`;
     }
     html += `<button class="ghost-btn" id="btn-copy-link">🔗 Copy link to this marker</button>`;
 
