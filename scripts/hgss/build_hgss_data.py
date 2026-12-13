@@ -1482,13 +1482,13 @@ def main():
         if species:
             mk["species"] = species
             if "postgame after Red" in title:
-                mk["availableFrom"] = "hp10"
+                mk["availableFrom"] = "hp14"
             elif "Embedded Tower" in title:
-                mk["availableFrom"] = "hp10"
+                mk["availableFrom"] = "hp16"
             elif "after Falkner" in title:
-                mk["availableFrom"] = "h03"
+                mk["availableFrom"] = "h05"
             elif "after meeting Bill" in title:
-                mk["availableFrom"] = "h06"
+                mk["availableFrom"] = "h15"
         if cat == "tm":
             tm_m = re.search(r"(TM|HM)(\d\d)", title)
             if tm_m:
