@@ -28,18 +28,11 @@
     _suppressClickUntil: 0,
   });
 
-  const CRS = L.extend({}, L.CRS.Simple, { transformation: new L.Transformation(1, 0, 1, 0) });
+  let CRS = null;
+  let FastTileLayer = null;
 
   const TOUCH = matchMedia("(hover: none), (pointer: coarse)").matches || navigator.maxTouchPoints > 1;
   MV.TOUCH = TOUCH;
-
-  const FastTileLayer = L.TileLayer.extend({
-    createTile(coords, done) {
-      const tile = L.TileLayer.prototype.createTile.call(this, coords, done);
-      tile.decoding = "async";
-      return tile;
-    },
-  });
 
   function ll(x, y) {
     return L.latLng(y, x);
@@ -59,6 +52,16 @@
 
   MV.init = () => {
     if (MV.map) return;
+    if (!CRS) CRS = L.extend({}, L.CRS.Simple, { transformation: new L.Transformation(1, 0, 1, 0) });
+    if (!FastTileLayer) {
+      FastTileLayer = L.TileLayer.extend({
+        createTile(coords, done) {
+          const tile = L.TileLayer.prototype.createTile.call(this, coords, done);
+          tile.decoding = "async";
+          return tile;
+        },
+      });
+    }
     MV.canvasRenderer = L.canvas({ padding: 0.5, tolerance: TOUCH ? 18 : 10 });
     MV.map = L.map("leaflet-map", {
       crs: CRS,

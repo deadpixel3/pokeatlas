@@ -1,29 +1,125 @@
 /* App shell: routing, game loading, global search */
 (() => {
   "use strict";
+  window.__PX_BOOTED = true;
   const PX = window.PX;
   const { $, esc } = PX;
-  const loaded = {};
+  const filePromises = {};
+  const LOADING_DEFAULT_HTML = $("loading").innerHTML;
+  let leafletPromise = null;
 
-  function loadScript(src) {
+  function showLoading(msg) {
+    const el = $("loading");
+    if (!el.querySelector(".loading-ball")) el.innerHTML = LOADING_DEFAULT_HTML;
+    const txt = $("loading-text");
+    if (txt) txt.textContent = msg || "Loading…";
+    el.classList.remove("hidden");
+  }
+
+  function hideLoading() {
+    $("loading").classList.add("hidden");
+  }
+
+  function showLoadingError(msg) {
+    const el = $("loading");
+    el.innerHTML = `<div class="loading-error"><span>Failed to load data: ${esc(msg)}</span><div class="muted">The CDN or network may have stalled.</div><button class="primary-btn" id="btn-retry-load">Retry</button></div>`;
+    el.classList.remove("hidden");
+    $("btn-retry-load")?.addEventListener("click", () => {
+      showLoading("Retrying…");
+      route();
+    });
+  }
+
+  function loadScriptOnce(src, timeoutMs = 15000, crossOrigin = false) {
     return new Promise((res, rej) => {
       const s = document.createElement("script");
+      let settled = false;
+      const done = (err) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        if (err) {
+          s.remove();
+          rej(err);
+        } else {
+          res();
+        }
+      };
+      const timer = setTimeout(() => done(new Error("timed out loading " + src)), timeoutMs);
+      if (crossOrigin) s.crossOrigin = "";
+      s.async = true;
       s.src = src;
-      s.onload = res;
-      s.onerror = () => rej(new Error("failed " + src));
+      s.onload = () => done(null);
+      s.onerror = () => done(new Error("failed " + src));
       document.head.appendChild(s);
     });
   }
 
-  async function loadGame(game) {
-    if (!loaded[game]) {
-      $("loading").classList.remove("hidden");
-      const files = PX.GAMES[game].files;
-      await Promise.all(files.map((f) => loadScript(`assets/data/${game}/${f}.js?v=${PX.BUILD}`).catch(() => null)));
-      loaded[game] = true;
-      $("loading").classList.add("hidden");
+  async function loadScript(src, { timeoutMs = 15000, retries = 1, crossOrigin = false } = {}) {
+    let lastErr;
+    for (let attempt = 0; attempt <= retries; attempt++) {
+      const url = attempt === 0 ? src : `${src}${src.includes("?") ? "&" : "?"}_r=${attempt}&_t=${Date.now()}`;
+      try {
+        await loadScriptOnce(url, timeoutMs, crossOrigin);
+        return;
+      } catch (err) {
+        lastErr = err;
+      }
     }
+    throw lastErr;
+  }
+
+  function ensureLeaflet() {
+    if (window.L) return Promise.resolve();
+    if (!leafletPromise) {
+      leafletPromise = loadScript("https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js", { timeoutMs: 8000, retries: 0, crossOrigin: true })
+        .catch(() => loadScript("https://unpkg.com/leaflet@1.9.4/dist/leaflet.js", { timeoutMs: 10000, retries: 1, crossOrigin: true }))
+        .then(() => {
+          if (!window.L) throw new Error("Leaflet failed to initialize");
+        })
+        .catch((err) => {
+          leafletPromise = null;
+          throw err;
+        });
+    }
+    return leafletPromise;
+  }
+
+  function ensureDataFile(game, file) {
     window.GAME_DATA = window.GAME_DATA || {};
+    if (window.GAME_DATA[game] && window.GAME_DATA[game][file]) return Promise.resolve();
+    const key = `${game}:${file}`;
+    if (!filePromises[key]) {
+      const ver = PX.GAMES[game].dataVer || PX.BUILD;
+      filePromises[key] = loadScript(`assets/data/${game}/${file}.js?v=${ver}`, { timeoutMs: 15000, retries: 1 })
+        .then(() => {
+          if (!window.GAME_DATA[game] || !window.GAME_DATA[game][file]) {
+            throw new Error(`missing ${game}/${file} data`);
+          }
+          if (file === "guide" && window.GAME_DATA[game]) {
+            delete window.GAME_DATA[game]._chapAvail;
+          }
+        })
+        .catch((err) => {
+          delete filePromises[key];
+          throw err;
+        });
+    }
+    return filePromises[key];
+  }
+
+  async function loadGame(game, view) {
+    const needsGuide = view === "guide" || view === "team";
+    const required = needsGuide ? ["map", "dex", "guide"] : ["map", "dex"];
+    const d0 = window.GAME_DATA && window.GAME_DATA[game];
+    const missingAny = !window.L || required.some((f) => !(d0 && d0[f]));
+    if (missingAny) showLoading(`Loading ${PX.GAMES[game].label}…`);
+
+    await Promise.all([ensureLeaflet(), ...required.map((f) => ensureDataFile(game, f))]);
+
+    // Preload guide in the background when landing on map/dex/types so switching tabs is instant
+    if (!needsGuide) ensureDataFile(game, "guide").catch(() => {});
+
     const d = window.GAME_DATA[game];
     if (!d || !d.map) throw new Error("No data for " + game);
     PX.state.game = game;
@@ -42,6 +138,7 @@
     PX.teamView && PX.teamView.onGameLoaded();
     PX.guideView && PX.guideView.onGameLoaded();
     PX.typesView && PX.typesView.onGameLoaded();
+    hideLoading();
   }
 
   function parseHash() {
@@ -81,7 +178,13 @@
         view = "map";
       }
       if (!["map", "guide", "dex", "team", "types"].includes(view)) view = "map";
-      if (PX.state.game !== game) await loadGame(game);
+      if (PX.state.game !== game) {
+        await loadGame(game, view);
+      } else if ((view === "guide" || view === "team") && !(PX.state.data && PX.state.data.guide)) {
+        showLoading(`Loading ${PX.GAMES[game].short} walkthrough…`);
+        await ensureDataFile(game, "guide");
+        hideLoading();
+      }
       setView(view);
       if (view === "map") {
         const m = params.get("m");
@@ -94,7 +197,7 @@
       else if (view === "types") PX.typesView.show(arg);
     } catch (e) {
       console.error(e);
-      $("loading").innerHTML = `<span>Failed to load data: ${esc(e.message)}</span>`;
+      showLoadingError(e && e.message ? e.message : String(e));
     } finally {
       routing = false;
       if (reroute) {

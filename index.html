@@ -6,8 +6,28 @@
   <title>PokéAtlas · FireRed, LeafGreen, Emerald & HeartGold/SoulSilver Maps</title>
   <meta name="description" content="Interactive maps, walkthroughs, Pokédex, team builder and type chart for Pokémon FireRed, LeafGreen, Emerald, HeartGold, and SoulSilver." />
   <link rel="icon" href="assets/sprites/items/pokeball.png" />
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="styles.css?v=35" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" crossorigin="" onerror="this.onerror=null;this.href='https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'" />
+  <link rel="stylesheet" href="styles.css?v=36" />
+  <link rel="preload" as="script" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js" crossorigin="" />
+  <script>
+    (function () {
+      var h = (location.hash || "").replace(/^#\/?/, "").split("?")[0].split("/");
+      var g = h[0];
+      if (!/^(frlg|emerald|hgss)$/.test(g)) {
+        try { g = localStorage.getItem("pokeatlas_last_game") || "frlg"; } catch (_) { g = "frlg"; }
+        if (!/^(frlg|emerald|hgss)$/.test(g)) g = "frlg";
+      }
+      var v = h[1] || "map";
+      var files = v === "guide" || v === "team" ? ["map", "dex", "guide"] : ["map", "dex"];
+      for (var i = 0; i < files.length; i++) {
+        var l = document.createElement("link");
+        l.rel = "preload";
+        l.as = "script";
+        l.href = "assets/data/" + g + "/" + files[i] + ".js?v=35";
+        document.head.appendChild(l);
+      }
+    })();
+  </script>
 </head>
 <body data-game="frlg">
   <div id="app">
@@ -163,16 +183,34 @@
 
     <div id="hover-tooltip" class="hover-tooltip hidden"></div>
     <div id="toast" class="toast hidden"></div>
-    <div id="loading" class="loading"><img src="assets/sprites/items/pokeball.png" alt="" /><span>Loading…</span></div>
+    <div id="loading" class="loading">
+      <svg class="loading-ball" viewBox="0 0 48 48" width="48" height="48" aria-hidden="true">
+        <circle cx="24" cy="24" r="21" fill="#0f172a" stroke="#334155" stroke-width="2.5" />
+        <path d="M3.5 24a20.5 20.5 0 0 1 41 0z" fill="#ef4444" />
+        <path d="M3.5 24a20.5 20.5 0 0 0 41 0z" fill="#e2e8f0" />
+        <line x1="3" y1="24" x2="45" y2="24" stroke="#0f172a" stroke-width="4" />
+        <circle cx="24" cy="24" r="6.5" fill="#e2e8f0" stroke="#0f172a" stroke-width="3.5" />
+      </svg>
+      <span id="loading-text">Loading…</span>
+    </div>
   </div>
+  <script>
+    setTimeout(function () {
+      if (window.__PX_BOOTED) return;
+      var el = document.getElementById("loading");
+      if (!el || el.classList.contains("hidden")) return;
+      el.innerHTML =
+        '<div class="loading-error"><span>Still loading scripts — the network or CDN may be slow.</span>' +
+        '<button class="primary-btn" onclick="location.reload()">Reload</button></div>';
+    }, 12000);
+  </script>
 
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-  <script src="js/util.js?v=35"></script>
-  <script src="js/mapview.js?v=35"></script>
-  <script src="js/dexview.js?v=35"></script>
-  <script src="js/teamview.js?v=35"></script>
-  <script src="js/typesview.js?v=35"></script>
-  <script src="js/guideview.js?v=35"></script>
-  <script src="js/app.js?v=35"></script>
+  <script src="js/util.js?v=36"></script>
+  <script src="js/mapview.js?v=36"></script>
+  <script src="js/dexview.js?v=36"></script>
+  <script src="js/teamview.js?v=36"></script>
+  <script src="js/typesview.js?v=36"></script>
+  <script src="js/guideview.js?v=36"></script>
+  <script src="js/app.js?v=36"></script>
 </body>
 </html>
