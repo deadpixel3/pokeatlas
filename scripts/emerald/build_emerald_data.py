@@ -192,19 +192,24 @@ def extract_item_icons(rom, items):
     tbl = None
     for o in range(0x500000, rom.n - 8 * 380, 4):
         ok = True
-        for k in (1, 2, 3, 50, 120, 200, 300, 370):
+        for k in (0, 1, 2, 3, 50, 120, 200, 300, 370):
             a, b = rom.ptr(o + 8 * k), rom.ptr(o + 8 * k + 4)
             if a is None or b is None or rom.b[a] != 0x10 or rom.b[b] != 0x10 or rom.u16(b + 1) != 0x20:
                 ok = False
                 break
-        if ok:
+        if ok and (rom.ptr(o), rom.ptr(o + 4)) != (rom.ptr(o + 8), rom.ptr(o + 12)):
             tbl = o
             break
     if tbl is None:
         log("  item icon table not found")
         return
+    q_gfx, q_pal = rom.ptr(tbl), rom.ptr(tbl + 4)
     for it in items:
+        if it["id"] == 0:
+            continue
         a, b = rom.ptr(tbl + 8 * it["id"]), rom.ptr(tbl + 8 * it["id"] + 4)
+        if a == q_gfx and b == q_pal:
+            continue
         try:
             data = rom.lz77(a)
             pal = palette_from_bytes(rom.lz77(b))

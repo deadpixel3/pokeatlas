@@ -106,11 +106,20 @@ def extract_item_icons(rom: NdsRom):
     im = re.search(r"sItemNarcIds\[ITEMS_COUNT\]\[4\]\s*=\s*\{(.*?)\n\};", itxt, re.S)
     ii = rom.read_narc("a/0/1/8")
 
+    entries = list(re.finditer(
+        r"\[(ITEM_\w+)\]\s*=\s*\{[^,]+,\s*NARC_item_icon_item_icon_(\d+)_NCGR,\s*NARC_item_icon_item_icon_(\d+)_NCLR",
+        im.group(1),
+    ))
+    q_pair = next(
+        ((int(m.group(2)), int(m.group(3))) for m in entries if const_to_id.get(m.group(1)) == 0),
+        None,
+    )
+
     count = 0
-    for m in re.finditer(r"\[(ITEM_\w+)\]\s*=\s*\{[^,]+,\s*NARC_item_icon_item_icon_(\d+)_NCGR,\s*NARC_item_icon_item_icon_(\d+)_NCLR", im.group(1)):
+    for m in entries:
         cname, ncgr_id, nclr_id = m.group(1), int(m.group(2)), int(m.group(3))
         iid = const_to_id.get(cname)
-        if iid is None or iid == 0:
+        if iid is None or iid == 0 or (ncgr_id, nclr_id) == q_pair:
             continue
         nm = names.get(iid, "")
         if not nm or nm == "?????":

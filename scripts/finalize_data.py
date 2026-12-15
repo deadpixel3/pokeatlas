@@ -268,8 +268,10 @@ def fix_frlg_trainers(data, fix_sp, fix_mv, dex_tms=None):
                 nm = info["name"]
                 if re.match(r"^(TM|HM)\d\d$", nm) and tm_moves.get(nm):
                     nm = f"{nm} ({tm_moves[nm]})"
+                tm_m = re.match(r"^(TM|HM)(\d\d)", info["name"])
+                icon_slug = f"{tm_m.group(1).lower()}{tm_m.group(2)}" if tm_m else re.sub(r"[^a-z0-9]", "", info["name"].lower().replace("é", "e"))
                 out.append({"name": nm + tag, "price": info.get("price", 0),
-                            "icon": f"assets/sprites/items/{re.sub(r'[^a-z0-9]', '', info['name'].lower().replace('é', 'e'))}.png"})
+                            "icon": f"assets/sprites/items/{icon_slug}.png"})
         return out
 
     by_title = {}

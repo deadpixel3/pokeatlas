@@ -6,7 +6,7 @@
   PX.BUILD = ((document.currentScript && document.currentScript.src.match(/[?&]v=([^&]+)/)) || [])[1] || "0";
 
   PX.GAMES = {
-    frlg: { id: "frlg", label: "FireRed & LeafGreen", short: "FRLG", files: ["map", "dex", "guide"], dataVer: "35", accent: "#f97316", gen: 3 },
+    frlg: { id: "frlg", label: "FireRed & LeafGreen", short: "FRLG", files: ["map", "dex", "guide"], dataVer: "36", accent: "#f97316", gen: 3 },
     emerald: { id: "emerald", label: "Emerald", short: "Emerald", files: ["map", "dex", "guide"], dataVer: "35", accent: "#10b981", gen: 3 },
     hgss: { id: "hgss", label: "HeartGold & SoulSilver", short: "HGSS", files: ["map", "dex", "guide"], dataVer: "37", accent: "#eab308", gen: 4 },
   };
@@ -156,21 +156,25 @@
     const m = /^(.+?) · (.+)$/.exec(String(name || ""));
     return m ? `${PX.esc(m[1])} <small class="shop-tag">${PX.esc(m[2])}</small>` : PX.esc(name);
   };
+  PX.assetUrl = (src) =>
+    src && src.startsWith("assets/sprites/items/") && !src.includes("?") ? `${src}?v=${PX.BUILD}` : src;
   PX.itemIconUrl = (name) => {
     let n = String(name || "")
       .replace(/^Inside [^:]*:\s*/i, "") // strip the "Inside <building>:" prefix of interior markers
       .replace(/^(?:NPC\s+)?Gift:\s*/i, "")
       .replace(/^Hidden:\s*/i, "")
+      .replace(/\s*·\s*.*$/, "")
+      .replace(/\s*\([^)]*\)\s*$/, "")
       .replace(/\s*[×x]\s*\d+\s*$/i, "")
       .replace(/^\d+ Coins$/, "Coin Case")
       .trim();
     const tm = n.match(/^(TM|HM)\s?(\d+)/i);
-    if (tm) return `assets/sprites/items/${tm[1].toLowerCase()}${tm[2].padStart(2, "0")}.png`;
-    return `assets/sprites/items/${PX.slug(n)}.png`;
+    if (tm) return PX.assetUrl(`assets/sprites/items/${tm[1].toLowerCase()}${tm[2].padStart(2, "0")}.png`);
+    return PX.assetUrl(`assets/sprites/items/${PX.slug(n)}.png`);
   };
 
   PX.img = (src, cls = "", alt = "") =>
-    src ? `<img src="${PX.esc(src)}" class="${cls}" alt="${PX.esc(alt)}" loading="lazy" onerror="this.style.visibility='hidden'" />` : "";
+    src ? `<img src="${PX.esc(PX.assetUrl(src))}" class="${cls}" alt="${PX.esc(alt)}" loading="lazy" onerror="this.style.visibility='hidden'" />` : "";
   PX.pokeIcon = (name, cls = "poke-icon") => PX.img(PX.iconUrl(name), cls, name);
 
   PX.typeBadge = (t, small = false) =>

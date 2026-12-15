@@ -755,12 +755,12 @@
       img = m.icon || PX.itemIconUrl(m.title);
     } else if (m.category === "pokemon") {
       img = m.icon || PX.iconUrl(m.species || PX.speciesFromTitle(m.title));
-    } else if (m.icon && m.giftNpc) {
-      img = m.icon;
+    } else if (m.giftNpc) {
+      img = m.icon || PX.itemIconUrl(m.title);
     } else if (m.sprite) {
       img = m.sprite;
     }
-    return { c, img };
+    return { c, img: PX.assetUrl(img) };
   }
 
   function makeIcon(m) {

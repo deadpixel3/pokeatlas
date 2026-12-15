@@ -1906,6 +1906,10 @@ def main():
                 mk["icon"] = f"assets/sprites/items/{tm_m.group(1).lower()}{tm_m.group(2)}.png"
         elif cat == "npc" and title.startswith("Gift: "):
             mk["giftNpc"] = True
+            gift_item = re.sub(r"\s*\([^)]*\)\s*$", "", title[len("Gift: "):]).strip()
+            gift_slug = slug(gift_item)
+            if gift_slug and (ROOT / "assets" / "sprites" / "items" / f"{gift_slug}.png").exists():
+                mk["icon"] = f"assets/sprites/items/{gift_slug}.png"
         add_marker(mk)
 
     # 7h. Entrances (warp markers from overworld -> inset, and cross-layer Johto <-> Kanto jumps!)
