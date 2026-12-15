@@ -258,11 +258,12 @@ def load_all_metadata(rom: NdsRom):
     for m in re.finditer(r"scr_seq_0141_(\d+):\s*\n\s*SetVar\s+VAR_SPECIAL_x8008,\s*(\d+)\s*\n\s*SetVar\s+VAR_SPECIAL_x8009,\s*(\d+)", s141):
         itemballs[7000 + int(m.group(1))] = (int(m.group(2)), int(m.group(3)))
 
-    # Parse hidden items from src/data/fieldmap/hidden_items.h (script id 8000 + idx)
+    # Parse hidden items from src/data/fieldmap/hidden_items.h:
+    # Each entry is { item, qty, unk2, unk3, script_offset } where scriptId == 8000 + script_offset!
     hi_txt = (DECOMP / "src" / "data" / "fieldmap" / "hidden_items.h").read_text(encoding="utf-8")
     hidden_items = {}
-    for idx, m in enumerate(re.finditer(r"\{\s*(ITEM_\w+),\s*(\d+),", hi_txt)):
-        hidden_items[8000 + idx] = (item_by_const.get(m.group(1), 0), int(m.group(2)))
+    for m in re.finditer(r"\{\s*(ITEM_\w+),\s*(\d+),\s*\d+,\s*\d+,\s*(\d+)\s*\}", hi_txt):
+        hidden_items[8000 + int(m.group(3))] = (item_by_const.get(m.group(1), 0), int(m.group(2)))
 
     # Parse trainers.json
     tr_json = json.loads((DECOMP / "files" / "poketool" / "trainer" / "trainers.json").read_text(encoding="utf-8"))["trainers"]
