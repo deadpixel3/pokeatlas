@@ -27,7 +27,7 @@ ROOT = HERE.parent.parent
 DECOMP = ROOT / ".repo" / "pokeheartgold"
 sys.path.insert(0, str(HERE))
 from nds import NdsRom  # noqa: E402
-from render_engine import HgssRenderer, TILT  # noqa: E402
+from render_engine import HgssRenderer, TILT, BASE_Y_OVERWORLD  # noqa: E402
 
 GAME_ID = "hgss"
 OUT_DATA = ROOT / "assets" / "data" / GAME_ID
@@ -62,6 +62,7 @@ BOSS_CLASSES = {
     "TRAINERCLASS_EXECUTIVE_ARCHER", "TRAINERCLASS_EXECUTIVE_ARIANA",
     "TRAINERCLASS_EXECUTIVE_PETREL", "TRAINERCLASS_EXECUTIVE_PROTON",
     "TRAINERCLASS_ROCKET_BOSS", "TRAINERCLASS_KIMONO_GIRL", "TRAINERCLASS_MYSTICALMAN", "TRAINERCLASS_MYSTERY_MAN",
+    "TRAINERCLASS_ELDER",
 }
 
 LAND_SLOT_RATES = [20, 20, 10, 10, 10, 10, 5, 5, 4, 4, 1, 1]
@@ -495,6 +496,8 @@ def sprite_to_mmodel_path(meta, sprite_const: str) -> str:
     suf = sprite_const[len("SPRITE_"):]
     # Direct match MMODEL_<suf>
     mid = meta["mmodel_by_const"].get("MMODEL_" + suf)
+    if mid is None and suf.startswith("FOLLOWER_MON_STATIC_"):
+        mid = meta["mmodel_by_const"].get("MMODEL_FOLLOWER_MON_" + suf[len("FOLLOWER_MON_STATIC_"):])
     if mid is None:
         aliases = {
             "POKEBALL": "MMODEL_MONSTARBALL",
@@ -505,6 +508,7 @@ def sprite_to_mmodel_path(meta, sprite_const: str) -> str:
             "RIVAL": "MMODEL_GSRIVEL",
             "SILVER": "MMODEL_GSRIVEL",
             "LEADER1": "MMODEL_GSLEADER1",
+            "BABYBOY1_2": "MMODEL_GSBABYBOY1",
         }
         if suf in aliases:
             mid = meta["mmodel_by_const"].get(aliases[suf])
@@ -553,41 +557,247 @@ def format_item_marker_title(meta, iid: int, qty: int = 1, prefix: str = ""):
     return title, is_tm, icon, desc
 
 
-def parse_script_events(meta, map_hdr):
-    """Inspect a map's scr_seq .s file for script-triggered boss battles, wild static
-    encounters, gift items, special marts, and move tutors.
+def parse_script_events(meta, map_hdr, ev=None):
+    """Inspect a map's scr_seq .s file via its ScrDef call graph to resolve exact
+    triggering objects / coords for script-triggered battles (single + multi),
+    wild static encounters, special marts, gifts, and hidden MovePerson actors.
     """
+    empty = {
+        "battles": [], "battle_events": [], "multi_events": [],
+        "wilds": [], "wild_events": [],
+        "marts": [], "mart_objs": {}, "badge_mart": False,
+        "gifts": [], "heal": False,
+        "moved_scr0_ids": set(), "move_targets": {},
+    }
     sf = map_hdr.get("scriptFile")
     if not sf or not sf.exists():
-        return {"battles": [], "wilds": [], "marts": [], "badge_mart": False, "gifts": [], "heal": False}
+        return empty
     txt = sf.read_text(encoding="utf-8", errors="replace")
+    ev = ev or {}
+
+    # Index objects, coords, bgs by _EV_<scrdef> + 1 and by obj id
+    obj_by_id = {o["id"]: o for o in ev.get("objects", [])}
+    objs_by_sd = defaultdict(list)
+    for o in ev.get("objects", []):
+        mm = re.match(r"_EV_(\w+)\s*\+\s*1", str(o.get("scriptId", "")))
+        if mm:
+            objs_by_sd[mm.group(1)].append(o)
+    coords_by_sd = defaultdict(list)
+    for c in ev.get("coords", []):
+        mm = re.match(r"_EV_(\w+)\s*\+\s*1", str(c.get("scriptId", "")))
+        if mm:
+            coords_by_sd[mm.group(1)].append(c)
+
+    # Track objects teleported by MovePerson / MovePersonFacing (so scr=0 staging actors aren't stamped at dummy coords)
+    moved_all = set()
+    move_targets = {}
+    for m in re.finditer(r"\bMovePerson(?:Facing)?\s+(\w+),\s*(\d+),\s*(-?\d+),\s*(\d+)", txt):
+        oid, mx, _, mz = m.group(1), int(m.group(2)), int(m.group(3)), int(m.group(4))
+        moved_all.add(oid)
+        move_targets[oid] = (mx, mz)
+    moved_scr0_ids = {
+        o["id"] for o in ev.get("objects", [])
+        if str(o.get("scriptId", "")) == "0" and o["id"] in moved_all
+    }
+
+    # Parse label blocks in assembly order
+    blocks = defaultdict(list)
+    label_order = []
+    cur_label = None
+    for raw in txt.splitlines():
+        line = re.sub(r"//.*|/\*.*?\*/", "", raw).strip()
+        if not line:
+            continue
+        lm = re.match(r"^([A-Za-z_]\w*):\s*$", line)
+        if lm:
+            cur_label = lm.group(1)
+            label_order.append(cur_label)
+            continue
+        if cur_label is not None:
+            blocks[cur_label].append(line)
+
+    next_label = {label_order[i]: label_order[i + 1] for i in range(len(label_order) - 1)}
+    scrdefs = re.findall(r"^\s*ScrDef\s+(\w+)", txt, re.M)
+
+    def trace_from(start_lbl):
+        """DFS over reachable labels preserving sequential ApplyMovement / MovePerson context."""
+        visited = set()
+        found_battles = []  # (tid, tid2_str, moved_oid, move_pos)
+        found_multis = []   # (partner_tid, enemy1_tid, enemy2_tid, moved_oid)
+        found_wilds = []    # (sid, lv, is_shiny, moved_oid)
+        found_marts = []    # (mart_idx,)
+
+        def dfs(lbl, last_obj, last_pos):
+            if lbl in visited or lbl not in blocks:
+                return
+            visited.add(lbl)
+            cur_obj = last_obj
+            cur_pos = dict(last_pos)
+            terminated = False
+            deferred = []
+            for ins in blocks[lbl]:
+                if re.match(r"^(End|Return|WhiteOut|EndMovement)\b", ins):
+                    terminated = True
+                    break
+                mp = re.match(r"^MovePerson(?:Facing)?\s+(\w+),\s*(\d+),\s*(-?\d+),\s*(\d+)", ins)
+                if mp:
+                    oid = mp.group(1)
+                    if oid in obj_by_id:
+                        if oid not in moved_scr0_ids or cur_obj is None or cur_obj in moved_scr0_ids:
+                            cur_obj = oid
+                        cur_pos[oid] = (int(mp.group(2)), int(mp.group(4)))
+                    continue
+                am = re.match(r"^(?:ApplyMovement|ShowPerson)\s+(\w+)", ins)
+                if am:
+                    oid = am.group(1)
+                    if oid in obj_by_id and (oid not in moved_scr0_ids or cur_obj is None or cur_obj in moved_scr0_ids):
+                        cur_obj = oid
+                    continue
+                tbm = re.match(r"^TrainerBattle\s+(TRAINER_\w+),\s*(\w+)", ins)
+                if tbm:
+                    t1 = meta["tr_by_const"].get(tbm.group(1))
+                    if t1:
+                        found_battles.append((t1, tbm.group(2), cur_obj, cur_pos.get(cur_obj)))
+                    continue
+                mbm = re.match(r"^MultiBattle\s+(TRAINER_\w+),\s*(TRAINER_\w+),\s*(TRAINER_\w+)", ins)
+                if mbm:
+                    tp = meta["tr_by_const"].get(mbm.group(1))
+                    te1 = meta["tr_by_const"].get(mbm.group(2))
+                    te2 = meta["tr_by_const"].get(mbm.group(3))
+                    if te1 and te2:
+                        found_multis.append((tp, te1, te2, cur_obj))
+                    continue
+                wbm = re.match(r"^WildBattle\s+(SPECIES_\w+),\s*(\d+),\s*(\d+)", ins)
+                if wbm:
+                    sid = meta["sp_by_const"].get(wbm.group(1))
+                    if sid:
+                        found_wilds.append((sid, int(wbm.group(2)), int(wbm.group(3)), cur_obj))
+                    continue
+                mm = re.match(r"^(?:HoldMart|SpecialMart|PokeMart)\s+(\d+)", ins)
+                if mm:
+                    found_marts.append(int(mm.group(1)))
+                    continue
+                gm = re.match(r"^(?:GoTo|Call|GoToIf\w+|CallIf\w+)\s+(?:.*,\s*)?([A-Za-z_]\w*)$", ins)
+                if gm:
+                    tgt = gm.group(1)
+                    if tgt in blocks:
+                        if ins.startswith("GoTo ") or ins.startswith("Call "):
+                            dfs(tgt, cur_obj, cur_pos)
+                        else:
+                            deferred.append((tgt, cur_obj, dict(cur_pos)))
+                    if ins.startswith("GoTo "):
+                        terminated = True
+                        break
+            if not terminated and lbl in next_label:
+                dfs(next_label[lbl], cur_obj, cur_pos)
+            for tgt, dobj, dpos in deferred:
+                dfs(tgt, dobj, dpos)
+
+        dfs(start_lbl, None, {})
+        return found_battles, found_multis, found_wilds, found_marts
+
+    def pick_best_obj(cands):
+        """When multiple objects share one tile/scriptId (e.g. Fuchsia Gym disguised vs revealed,
+        Radio Tower 5F Petrel vs Director, Snorlax vs movement=53 hitboxes), prefer the real sprite.
+        """
+        real = [o for o in cands if o.get("movement") != 53 and o.get("spriteId") not in ("SPRITE_STOP", "SPRITE_SIGNPOST")]
+        if not real:
+            return cands[0] if cands else None
+        # Prefer revealed / executive sprites over disguise duplicates
+        for o in real:
+            if "RKANBU" in o.get("spriteId", "") or "REVEALED" in o.get("eventFlag", ""):
+                return o
+        return real[0]
 
     battles = []
+    battle_events = []  # list of dicts with exact obj / coord / move_pos
+    seen_battle_tids = set()
+    multi_events = []
+    seen_multis = set()
+    wilds = []
+    wild_events = []
+    mart_objs = {}
+
+    for sd in scrdefs:
+        fb, fm, fw, fmart = trace_from(sd)
+        sd_objs = objs_by_sd.get(sd, [])
+        sd_coords = coords_by_sd.get(sd, [])
+        direct_obj = pick_best_obj(sd_objs)
+        direct_coord = sd_coords[0] if sd_coords else None
+
+        # Distinct trainer IDs in this single ScrDef (e.g. 5 Kimono Girls or 3 Route 34 girls)
+        distinct_tids = list(dict.fromkeys(b[0] for b in fb))
+        multi_in_one_sd = len(distinct_tids) > 1
+
+        for tid, tid2_str, moved_oid, move_pos in fb:
+            if tid not in battles:
+                battles.append(tid)
+            if tid in seen_battle_tids:
+                # If earlier hit had no object/coord and this one does, upgrade it
+                for be in battle_events:
+                    if be["tid"] == tid and be["obj"] is None and be["coord"] is None:
+                        cand_obj = obj_by_id.get(moved_oid) if (multi_in_one_sd or direct_obj is None) else direct_obj
+                        be["obj"] = cand_obj or direct_obj
+                        be["coord"] = direct_coord
+                        be["move_pos"] = move_pos
+                continue
+            seen_battle_tids.add(tid)
+            # Choose the most specific object:
+            # - If 1 ScrDef runs multiple distinct battles (Dance Theater, Route 34), use ApplyMovement's object!
+            # - Otherwise prefer the direct talking object, falling back to ApplyMovement's object.
+            if multi_in_one_sd and moved_oid and moved_oid in obj_by_id:
+                chosen_obj = obj_by_id[moved_oid]
+            elif direct_obj is not None:
+                chosen_obj = direct_obj
+            elif moved_oid and moved_oid in obj_by_id:
+                chosen_obj = obj_by_id[moved_oid]
+            else:
+                chosen_obj = None
+            battle_events.append({
+                "tid": tid,
+                "tid2": tid2_str,
+                "obj": chosen_obj,
+                "coord": direct_coord,
+                "all_coords": sd_coords,
+                "move_pos": move_pos,
+            })
+
+        for tp, te1, te2, moved_oid in fm:
+            key = (te1, te2)
+            if key not in seen_multis:
+                seen_multis.add(key)
+                multi_events.append({
+                    "partner": tp, "tid1": te1, "tid2": te2,
+                    "obj": direct_obj or (obj_by_id.get(moved_oid) if moved_oid else None),
+                    "coord": direct_coord,
+                })
+
+        for sid, lv, is_shiny, moved_oid in fw:
+            wilds.append((sid, lv, is_shiny))
+            w_obj = direct_obj or (obj_by_id.get(moved_oid) if moved_oid else None)
+            wild_events.append({"sid": sid, "lv": lv, "shiny": is_shiny, "obj": w_obj, "coord": direct_coord})
+
+        for midx in fmart:
+            if midx not in mart_objs and direct_obj is not None:
+                mart_objs[midx] = direct_obj
+
+    # Fallback scan for any TrainerBattle/WildBattle not reached from ScrDef (defensive)
     for m in re.finditer(r"\bTrainerBattle\s+(TRAINER_\w+),\s*(\w+)", txt):
         t1 = meta["tr_by_const"].get(m.group(1))
-        if t1 and t1 not in battles:
+        if t1 and t1 not in seen_battle_tids:
+            seen_battle_tids.add(t1)
             battles.append(t1)
-
-    wilds = []
-    for m in re.finditer(r"\bWildBattle\s+(SPECIES_\w+),\s*(\d+),\s*(\d+)", txt):
-        sid = meta["sp_by_const"].get(m.group(1))
-        if sid:
-            wilds.append((sid, int(m.group(2)), int(m.group(3))))
+            battle_events.append({"tid": t1, "tid2": m.group(2), "obj": None, "coord": None, "all_coords": [], "move_pos": None})
 
     marts = []
-    for m in re.finditer(r"CallStd\s+std_special_mart|SpecialMartBuy|HoldMart", txt):
-        pass
-    # Look for SetVar VAR_SPECIAL_x8004, <id> before CallStd std_special_mart or similar
     for m in re.finditer(r"HoldMart\s+(\d+)", txt):
         idx = int(m.group(1))
         if idx not in marts:
             marts.append(idx)
-    # Also check CallStd std_pokemart / MartBuy / SpecialMart patterns in HGSS scripts
     for m in re.finditer(r"SetVar\s+VAR_SPECIAL_x8004,\s*(\d+)\s*\n\s*(?:CallStd\s+std_special_mart|SpecialMartBuy)", txt):
         idx = int(m.group(1))
         if idx not in marts:
             marts.append(idx)
-    # HGSS scripts use PokeMart <idx> or SpecialMart <idx> or HoldMart
     for m in re.finditer(r"\b(?:SpecialMart|PokeMart)\s+(\d+)", txt):
         idx = int(m.group(1))
         if idx not in marts:
@@ -596,14 +806,19 @@ def parse_script_events(meta, map_hdr):
     badge_mart = bool(re.search(r"std_pokemart|MartBuy\b|OpenMart\b", txt))
     heal = bool(re.search(r"std_pkmn_center_nurse|HealParty\b", txt))
 
-    # Gift items given via GiveItemNoCheck / CallStd std_give_item_verbose
     gifts = []
     for m in re.finditer(r"(?:SetVar\s+VAR_SPECIAL_x8004,\s*(ITEM_\w+))\s*\n\s*SetVar\s+VAR_SPECIAL_x8005,\s*(\d+)\s*\n\s*CallStd\s+std_(?:give_item|obtain_item)", txt):
         iid = meta["item_by_const"].get(m.group(1), 0)
         if iid:
             gifts.append((iid, int(m.group(2))))
 
-    return {"battles": battles, "wilds": wilds, "marts": marts, "badge_mart": badge_mart, "gifts": gifts, "heal": heal}
+    return {
+        "battles": battles, "battle_events": battle_events, "multi_events": multi_events,
+        "wilds": wilds, "wild_events": wild_events,
+        "marts": marts, "mart_objs": mart_objs, "badge_mart": badge_mart,
+        "gifts": gifts, "heal": heal,
+        "moved_scr0_ids": moved_scr0_ids, "move_targets": move_targets,
+    }
 
 
 def box_overlaps(a, b, pad=0):
@@ -679,75 +894,79 @@ def find_free_spot(target_x, target_y, bw, bh, occupied, bounds, step=64, pad=20
     return None
 
 
-# Curated static / gift Pokémon & special boss annotations that scripts handle dynamically
-# (e.g. Starter machine, Togepi Egg, Bill's Eevee, Fighting Dojo Gym Leader rematches, Roamers)
+# Curated static / gift Pokémon & special boss annotations that scripts handle dynamically.
+# ALL (tx, tz) coordinates are exact map tile coordinates (global matrix coords for overworld maps,
+# local matrix coords for insets) verified against pret/pokeheartgold zone_event JSONs!
 CURATED_MARKERS = [
-    # Starters in Elm's Lab
+    # Starters in Elm's Lab (starter machine at (8,4) next to Prof. Elm at (6,5))
     ("MAP_NEW_BARK_ELMS_LAB_1F", "pokemon", "Gift: Chikorita, Cyndaquil or Totodile (Lv. 5)",
-     "Chikorita", 9, 5, "Choose your Johto starter from Prof. Elm's machine: Chikorita (Grass), Cyndaquil (Fire), or Totodile (Water)."),
+     "Chikorita", 8, 4, "Choose your Johto starter from Prof. Elm's machine: Chikorita (Grass), Cyndaquil (Fire), or Totodile (Water)."),
     ("MAP_NEW_BARK_ELMS_LAB_1F", "pokemon", "Gift: Cyndaquil (Lv. 5 — Starter choice)",
-     "Cyndaquil", 10, 5, "One of Prof. Elm's three starter Pokémon."),
+     "Cyndaquil", 9, 4, "One of Prof. Elm's three starter Pokémon."),
     ("MAP_NEW_BARK_ELMS_LAB_1F", "pokemon", "Gift: Totodile (Lv. 5 — Starter choice)",
-     "Totodile", 11, 5, "One of Prof. Elm's three starter Pokémon."),
-    # Togepi Egg (Violet City Poké Mart — Elm's aide)
+     "Totodile", 10, 4, "One of Prof. Elm's three starter Pokémon."),
+    # Togepi Egg (Violet City Poké Mart — warp at (469,257); place right beside Mart door at (470,257))
     ("MAP_VIOLET", "pokemon", "Gift: Togepi Egg (Violet Poké Mart, after Falkner)",
-     "Togepi", 19, 17, "After beating Falkner, Prof. Elm's aide waits inside the Violet City Poké Mart and gives you the Mystery Egg, which hatches into Togepi (Lv. 1)."),
-    # Kenya Spearow (Route 35 North Gate)
+     "Togepi", 470, 257, "After beating Falkner, Prof. Elm's aide waits inside the Violet City Poké Mart and gives you the Mystery Egg, which hatches into Togepi (Lv. 1)."),
+    # Kenya Spearow (Route 35 North Gate — guard obj_R35R0101_counterm at (1,8))
     ("MAP_ROUTE_35_GOLDENROD_GATEHOUSE", "pokemon", "Gift: Spearow (Lv. 20, \"Kenya\")",
-     "Spearow", 5, 6, "The guard asks you to deliver Kenya (a Lv. 20 Spearow holding Mail) to his friend on Route 31. You receive TM44 Rest if you deliver it."),
-    # Bill's Eevee (Goldenrod City Bill's House)
+     "Spearow", 1, 8, "The guard asks you to deliver Kenya (a Lv. 20 Spearow holding Mail) to his friend on Route 31. You receive TM44 Rest if you deliver it."),
+    # Bill's Eevee (Goldenrod City Bill's House — Bill obj_T25R0401_masaki at (8,5))
     ("MAP_GOLDENROD_BILLS_HOUSE", "pokemon", "Gift: Eevee (Lv. 5, after meeting Bill in Ecruteak)",
-     "Eevee", 5, 5, "After meeting Bill in the Ecruteak Pokémon Center, visit his house in Goldenrod City to receive a Lv. 5 Eevee."),
-    # Shuckle ("Shuckie") in Cianwood City
+     "Eevee", 8, 5, "After meeting Bill in the Ecruteak Pokémon Center, visit his house in Goldenrod City to receive a Lv. 5 Eevee."),
+    # Shuckle ("Shuckie") in Cianwood City (obj_T24R0201_gsman2 at (5,5))
     ("MAP_CIANWOOD_KIRKS_HOUSE", "pokemon", "Gift: Shuckle (Lv. 20, \"Shuckie\")",
      "Shuckle", 5, 5, "Kirk lends you his Lv. 20 Shuckle for safekeeping; if it reaches high friendship he lets you keep it."),
-    # ExtremeSpeed Dratini (Dragon's Den Shrine)
+    # ExtremeSpeed Dratini (Dragon's Den Shrine — Elder obj_D44R0103_chourou at (6,9))
     ("MAP_DRAGONS_DEN_SHRINE", "pokemon", "Gift: Dratini (Lv. 15, knows ExtremeSpeed)",
-     "Dratini", 6, 4, "Return to the Dragon Shrine after Clair gives you the Rising Badge. Answer the Elder's questions kindly to receive a Lv. 15 Dratini that knows ExtremeSpeed!"),
-    # Tyrogue (Mt. Mortar B1F / Kiyo)
+     "Dratini", 6, 9, "Return to the Dragon Shrine after Clair gives you the Rising Badge. Answer the Elder's questions kindly to receive a Lv. 15 Dratini that knows ExtremeSpeed!"),
+    # Tyrogue (Mt. Mortar B1F — right beside Karate King Kiyo obj_D38R0104_gsfighter at (41,18))
     ("MAP_MOUNT_MORTAR_B1F", "pokemon", "Gift: Tyrogue (Lv. 10, defeat Karate King Kiyo)",
-     "Tyrogue", 17, 10, "Defeat Karate King Kiyo deep inside Mt. Mortar (requires Surf & Waterfall) with an empty party slot to receive a Lv. 10 Tyrogue."),
-    # Ho-Oh & Lugia (version-dependent levels!)
+     "Tyrogue", 41, 17, "Defeat Karate King Kiyo deep inside Mt. Mortar (requires Surf & Waterfall) with an empty party slot to receive a Lv. 10 Tyrogue."),
+    # Ho-Oh & Lugia (exact sprite coords: obj_D17R0110_hou_obj01 at (15,16), obj_D40R0107_lug_obj01 at (16,17))
     ("MAP_BELL_TOWER_ROOF", "pokemon", "Static: Ho-Oh (Lv. 45 HG / Lv. 70 SS)",
-     "Ho-Oh", 15, 10, "Requires the Rainbow Wing (and Clear Bell in HeartGold). Appears at Lv. 45 during the main story in HeartGold, or Lv. 70 in Kanto postgame in SoulSilver."),
+     "Ho-Oh", 15, 16, "Requires the Rainbow Wing (and Clear Bell in HeartGold). Appears at Lv. 45 during the main story in HeartGold, or Lv. 70 in Kanto postgame in SoulSilver."),
     ("MAP_WHIRL_ISLANDS_B3F_LUGIA_CAVE", "pokemon", "Static: Lugia (Lv. 45 SS / Lv. 70 HG)",
-     "Lugia", 16, 15, "Requires the Silver Wing (and Tidal Bell in SoulSilver). Appears at Lv. 45 during the main story in SoulSilver, or Lv. 70 in Kanto postgame in HeartGold."),
-    # Sudowoodo on Route 36
+     "Lugia", 16, 17, "Requires the Silver Wing (and Tidal Bell in SoulSilver). Appears at Lv. 45 during the main story in SoulSilver, or Lv. 70 in Kanto postgame in HeartGold."),
+    # Sudowoodo on Route 36 (exact obj_R36_usokky at (415,246))
     ("MAP_ROUTE_36", "pokemon", "Static: Sudowoodo (Lv. 20)",
-     "Sudowoodo", 36, 9, "Blocking the crossroads on Route 36. Use the SquirtBottle (obtained from the Goldenrod Flower Shop after beating Whitney) to battle and catch it."),
-    # Kanto Starters from Prof. Oak after beating Red
+     "Sudowoodo", 415, 246, "Blocking the crossroads on Route 36. Use the SquirtBottle (obtained from the Goldenrod Flower Shop after beating Whitney) to battle and catch it."),
+    # Kanto Starters from Prof. Oak after beating Red (3 Poké Balls at (7,3), (8,3), (9,3))
     ("MAP_PALLET_TOWN_OAKS_LAB", "pokemon", "Gift: Bulbasaur, Charmander or Squirtle (Lv. 5, postgame after Red)",
-     "Bulbasaur", 7, 5, "After defeating Red on Mt. Silver, Prof. Oak lets you pick one of the three Kanto starters."),
+     "Bulbasaur", 7, 3, "After defeating Red on Mt. Silver, Prof. Oak lets you pick one of the three Kanto starters."),
     ("MAP_PALLET_TOWN_OAKS_LAB", "pokemon", "Gift: Charmander (Lv. 5, postgame after Red)",
-     "Charmander", 8, 5, "After defeating Red on Mt. Silver, Prof. Oak lets you pick one of the three Kanto starters."),
+     "Charmander", 8, 3, "After defeating Red on Mt. Silver, Prof. Oak lets you pick one of the three Kanto starters."),
     ("MAP_PALLET_TOWN_OAKS_LAB", "pokemon", "Gift: Squirtle (Lv. 5, postgame after Red)",
-     "Squirtle", 9, 5, "After defeating Red on Mt. Silver, Prof. Oak lets you pick one of the three Kanto starters."),
-    # Hoenn Starters from Steven in Silph Co. after beating Red
+     "Squirtle", 9, 3, "After defeating Red on Mt. Silver, Prof. Oak lets you pick one of the three Kanto starters."),
+    # Hoenn Starters from Steven in Silph Co. after beating Red (Steven obj_T11R0701_daigo at (14,8))
     ("MAP_SAFFRON_SILPH_CO_HQ", "pokemon", "Gift: Treecko, Torchic or Mudkip (Lv. 5, postgame after Red)",
-     "Treecko", 12, 10, "After defeating Red and talking to Copycat/Steven, Steven waits in Silph Co. HQ and gives you your choice of a Hoenn starter."),
+     "Treecko", 13, 8, "After defeating Red and talking to Copycat/Steven, Steven waits in Silph Co. HQ and gives you your choice of a Hoenn starter."),
     ("MAP_SAFFRON_SILPH_CO_HQ", "pokemon", "Gift: Torchic (Lv. 5, postgame after Red)",
-     "Torchic", 13, 10, "Steven's Hoenn starter choice in Silph Co. HQ after defeating Red."),
+     "Torchic", 14, 8, "Steven's Hoenn starter choice in Silph Co. HQ after defeating Red."),
     ("MAP_SAFFRON_SILPH_CO_HQ", "pokemon", "Gift: Mudkip (Lv. 5, postgame after Red)",
-     "Mudkip", 14, 10, "Steven's Hoenn starter choice in Silph Co. HQ after defeating Red."),
-    # Key HM & Tool Gift NPCs
-    ("MAP_ILEX_FOREST", "tm", "Gift: HM01 Cut (Charcoal Maker's apprentice)",
-     None, 22, 42, "Herd both runaway Farfetch'd back to the Charcoal Maker's apprentice in Ilex Forest to receive HM01 Cut."),
+     "Mudkip", 15, 8, "Steven's Hoenn starter choice in Silph Co. HQ after defeating Red."),
+    # Pewter City Enigma Stone event Latias / Latios (exact obj_T03_tsure_poke_static_latios/latias at (1039,83))
+    ("MAP_PEWTER", "npc", "Event: Latias (HG) / Latios (SS) (Lv. 40 — Enigma Stone event)",
+     None, 1039, 83, "Not obtainable in normal play without the Enigma Stone Wi-Fi event. Bring the Enigma Stone to Steven at the Pewter Museum to encounter Lv. 40 Latias (HeartGold) or Latios (SoulSilver) outside."),
+    # Key HM & Tool Gift NPCs (exact NPC coords from zone_event JSONs)
+    ("MAP_ILEX_FOREST", "tm", "Gift: HM01 Cut (Charcoal Maker's master & apprentice)",
+     None, 11, 75, "Herd both runaway Farfetch'd back to the Charcoal Maker's apprentice in Ilex Forest to receive HM01 Cut."),
     ("MAP_CIANWOOD", "tm", "Gift: HM02 Fly (Chuck's wife, outside Cianwood Gym)",
-     None, 16, 44, "After defeating Chuck in the Cianwood Gym, talk to his wife right outside the Gym door to receive HM02 Fly."),
+     None, 173, 360, "After defeating Chuck in the Cianwood Gym, talk to his wife right outside the Gym door to receive HM02 Fly."),
     ("MAP_ECRUTEAK_DANCE_THEATER", "tm", "Gift: HM03 Surf (after beating Team Rocket grunt)",
-     None, 8, 9, "Defeat the Team Rocket Grunt harassing the Kimono Girl on stage, then speak to the gentleman in the front row for HM03 Surf."),
+     None, 8, 12, "Defeat the Team Rocket Grunt harassing the Kimono Girl on stage, then speak to the gentleman in the front row for HM03 Surf."),
     ("MAP_ROUTE_42", "tm", "Gift: HM04 Strength (Hiker at Mt. Mortar entrance)",
-     None, 17, 13, "A Hiker bumps into you right outside the western Mt. Mortar entrance on Route 42 and hands you HM04 Strength."),
+     None, 436, 171, "A Hiker bumps into you right outside the western Mt. Mortar entrance on Route 42 and hands you HM04 Strength."),
     ("MAP_TEAM_ROCKET_HEADQUARTERS_B2F", "tm", "Gift: HM05 Whirlpool (Lance, after Team Rocket Hideout)",
-     None, 16, 12, "After shutting down the Electrode generators in Mahogany's Team Rocket HQ, Lance rewards you with HM05 Whirlpool."),
+     None, 22, 14, "After shutting down the Electrode generators in Mahogany's Team Rocket HQ, Lance rewards you with HM05 Whirlpool."),
     ("MAP_ROUTE_36", "tm", "Gift: HM06 Rock Smash (man east of Sudowoodo)",
-     None, 42, 11, "After clearing Sudowoodo on Route 36, talk to the rotund man standing nearby to receive HM06 Rock Smash."),
+     None, 426, 246, "After clearing Sudowoodo on Route 36, talk to the rotund man standing nearby to receive HM06 Rock Smash."),
     ("MAP_PALLET_TOWN_OAKS_LAB", "tm", "Gift: HM08 Rock Climb (Prof. Oak, after all 16 Badges)",
-     None, 7, 8, "Once you hold all 16 Johto & Kanto Gym Badges, Prof. Oak gives you HM08 Rock Climb and opens access to Mt. Silver."),
+     None, 8, 6, "Once you hold all 16 Johto & Kanto Gym Badges, Prof. Oak gives you HM08 Rock Climb and opens access to Mt. Silver."),
     ("MAP_GOLDENROD_BIKE_SHOP", "npc", "Gift: Bicycle",
-     None, 6, 6, "The Bike Shop owner lends you a free Bicycle to help advertise his shop."),
+     None, 8, 6, "The Bike Shop owner lends you a free Bicycle to help advertise his shop."),
     ("MAP_ROUTE_32", "npc", "Gift: Old Rod (Fisherman inside Route 32 Pokémon Center)",
-     None, 18, 72, "Talk to the Fisherman inside the Route 32 Pokémon Center to receive the Old Rod."),
+     None, 469, 418, "Talk to the Fisherman inside the Route 32 Pokémon Center to receive the Old Rod."),
     ("MAP_OLIVINE_NORTHWEST_HOUSE", "npc", "Gift: Good Rod",
      None, 5, 5, "Talk to the Fishing Guru in Olivine City to receive the Good Rod."),
     ("MAP_ROUTE_12_FISHING_BROTHER_HOUSE", "npc", "Gift: Super Rod",
@@ -755,15 +974,15 @@ CURATED_MARKERS = [
     ("MAP_ECRUTEAK_DOWSING_MACHINE_HOUSE", "npc", "Gift: Dowsing MCHN (Itemfinder)",
      None, 5, 5, "A man in Ecruteak City gives you the Dowsing MCHN to locate hidden items."),
     ("MAP_ROUTE_30_MR_POKEMON_HOUSE", "npc", "Gift: Exp. Share (trade Red Scale from Lake of Rage)",
-     None, 5, 5, "Bring the Red Scale (obtained after battling/catching the Red Gyarados at Lake of Rage) to Mr. Pokémon to receive the Exp. Share."),
+     None, 9, 7, "Bring the Red Scale (obtained after battling/catching the Red Gyarados at Lake of Rage) to Mr. Pokémon to receive the Exp. Share."),
     ("MAP_GOLDENROD_FLOWER_SHOP", "npc", "Gift: SquirtBottle (after Whitney's Plain Badge)",
-     None, 5, 5, "After earning the Plain Badge from Whitney, the florist gives you the SquirtBottle needed to move Sudowoodo on Route 36."),
+     None, 3, 5, "After earning the Plain Badge from Whitney, the florist gives you the SquirtBottle needed to move Sudowoodo on Route 36."),
     ("MAP_BLACKTHORN_MOVE_TUTOR_HOUSE", "npc", "Move Deleter, Move Relearner & Dragon/Starter Tutors",
-     None, 6, 5, "Forget moves for free, relearn level-up moves for a Heart Scale, or learn Blast Burn / Frenzy Plant / Hydro Cannon / Draco Meteor."),
+     None, 5, 5, "Forget moves for free, relearn level-up moves for a Heart Scale, or learn Blast Burn / Frenzy Plant / Hydro Cannon / Draco Meteor."),
     ("MAP_ILEX_FOREST", "npc", "Move Tutor: Headbutt",
-     None, 24, 30, "Teaches Headbutt to compatible Pokémon for free so you can shake Headbutt trees for wild Pokémon."),
+     None, 36, 37, "Teaches Headbutt to compatible Pokémon for free so you can shake Headbutt trees for wild Pokémon."),
     ("MAP_GOLDENROD_TUNNEL_B1F", "npc", "Underground Shops (Herb Shop, Bargain Shop, Haircut Brothers)",
-     None, 12, 18, "Underground tunnel beneath Goldenrod City with the Herb Shop (Sat/Sun), Bargain Shop (Mon mornings), and Haircut Brothers."),
+     None, 10, 21, "Underground tunnel beneath Goldenrod City with the Herb Shop (Sat/Sun), Bargain Shop (Mon mornings), and Haircut Brothers."),
 ]
 
 # Standard HGSS Gym Leaders -> Fighting Dojo Rematch trainer constants
@@ -898,7 +1117,7 @@ def main():
     for cname, h in headers.items():
         if EXCLUDE_MAP_RE.match(cname):
             continue
-        scr_info[cname] = parse_script_events(meta, h)
+        scr_info[cname] = parse_script_events(meta, h, events_by_map.get(cname, {}))
         enc = build_zone_encounters(meta, h)
         if enc:
             enc_by_map[cname] = enc
@@ -924,7 +1143,7 @@ def main():
         if KEEP_SPECIAL_RE.search(cname):
             return True
         si = scr_info.get(cname, {})
-        if si.get("battles") or si.get("wilds") or si.get("marts") or si.get("gifts"):
+        if si.get("battles") or si.get("multi_events") or si.get("wilds") or si.get("marts") or si.get("gifts"):
             return True
         ev = events_by_map.get(cname, {})
         for o in ev.get("objects", []):
@@ -1054,8 +1273,9 @@ def main():
         for ak, sms in my_groups:
             bw, bh, offs = pack_submaps_into_block(sms, gap=24)
             ow_c, dx, dz = group_anchor[ak]
+            gy, _ = renderer.get_tile_height(0, int(dx), int(dz), default_y=BASE_Y_OVERWORLD)
             ax = MARGIN + (dx - x0 * 32) * 16 + 8
-            ay = MARGIN + (dz - y0 * 32) * 16 + 8
+            ay = MARGIN + (dz - y0 * 32) * 16 + 8 - round(TILT * (gy - BASE_Y_OVERWORLD))
             packed.append((bw * bh, ak, sms, bw, bh, offs, ax, ay))
         packed.sort(key=lambda t: -t[0])
 
@@ -1135,17 +1355,20 @@ def main():
         })
         print(f"Layer {lid}: {canvas.shape[1]}x{canvas.shape[0]}, {len(connectors)} inset blocks ({time.time() - t_ow:.1f}s)", flush=True)
 
-    # Helper: convert (cname, tx, tz) to pixel (layer, px, py)
-    def tile_to_px(cname, tx, tz):
+    # Helper: convert (cname, tx, tz, obj_y) to pixel (layer, px, py) with exact 3D BDHC elevation
+    def tile_to_px(cname, tx, tz, obj_y=0):
         p = map_placement.get(cname)
         if not p:
             return None
         if p["is_ow"]:
+            gy, _ = renderer.get_tile_height(0, int(tx), int(tz), obj_y_raw=obj_y, default_y=BASE_Y_OVERWORLD)
             px = p["margin_x"] + (tx - p["x0"] * 32) * 16 + 8
-            py = p["margin_y"] + (tz - p["y0"] * 32) * 16 + 8
+            py = p["margin_y"] + (tz - p["y0"] * 32) * 16 + 8 - round(TILT * (gy - BASE_Y_OVERWORLD))
         else:
+            mx_id = headers[cname]["matrixId"]
+            gy, _ = renderer.get_tile_height(mx_id, int(tx), int(tz), obj_y_raw=obj_y, default_y=0.0)
             px = p["x"] + tx * 16 + 8 - p["ox"]
-            py = p["y"] + tz * 16 + 8 - p["oy"]
+            py = p["y"] + tz * 16 + 8 - round(TILT * gy) - p["oy"]
         return p["layer"], int(px), int(py)
 
     # 7. Stamp overworld NPC / item-ball sprites onto the map canvases AND build all markers!
@@ -1182,25 +1405,68 @@ def main():
         a = src[..., 3:4].astype(np.float32) / 255.0
         dst[..., :3] = (src[..., :3] * a + dst[..., :3] * (1.0 - a)).astype(np.uint8)
 
-    # Track placed trainers per map so script battles don't duplicate object trainers
+    # Track placed trainers & hidden items so border-shared entries don't duplicate
     placed_trainers = set()  # (cname, tid)
+    seen_hidden_keys = set()  # (lid, std_num)
+
+    SKIP_STAMP_SPRITES = {"SPRITE_SIGNPOST", "SPRITE_STOP"}
 
     for cname, p in map_placement.items():
         h = headers[cname]
         ev = events_by_map.get(cname, {})
+        si = scr_info.get(cname, {})
         mname = h["name"]
+        moved_scr0 = si.get("moved_scr0_ids", set())
+
+        # Pre-filter overlapping objects on the exact same tile (e.g. Fuchsia Gym disguised vs revealed,
+        # Radio Tower 5F Director vs Petrel, Rocket HQ B3F Giovanni vs Petrel, Pewter Latios vs Latias)
+        # so we only stamp the cleanest primary sprite per tile.
+        objs_list = ev.get("objects", [])
+        tile_primary_oid = {}
+        by_tile = defaultdict(list)
+        for o in objs_list:
+            by_tile[(o["x"], o["z"])].append(o)
+        for tkey, tobs in by_tile.items():
+            if len(tobs) == 1:
+                tile_primary_oid[tkey] = tobs[0]["id"]
+            else:
+                def stamp_prio(o):
+                    sp = o.get("spriteId", "")
+                    fl = o.get("eventFlag", "")
+                    if o.get("movement") == 53 or sp in SKIP_STAMP_SPRITES or o["id"] in moved_scr0:
+                        return -10
+                    if "RKANBU" in sp:
+                        return 10  # Prefer Executive Petrel over Director/Giovanni disguise
+                    if "REVEALED" in fl:
+                        return 9   # Prefer actual Fuchsia Gym trainer over Janine disguise
+                    if "DANCER" in sp:
+                        return 8   # Prefer Kimono Girl Zuki on stage at (7,6)
+                    if "std_trainer" in str(o.get("scriptId", "")):
+                        return 7
+                    return 5
+                best = max(tobs, key=stamp_prio)
+                tile_primary_oid[tkey] = best["id"]
 
         # 7a. Object events: itemballs, trainers, sprites
-        for idx, o in enumerate(ev.get("objects", [])):
-            pt = tile_to_px(cname, o["x"], o["z"])
+        for idx, o in enumerate(objs_list):
+            pt = tile_to_px(cname, o["x"], o["z"], o.get("y", 0))
             if not pt:
                 continue
             lid, px, py = pt
-            spr_path = sprite_to_mmodel_path(meta, o.get("spriteId", ""))
+            sp_const = o.get("spriteId", "")
+            spr_path = sprite_to_mmodel_path(meta, sp_const)
             sid_str = str(o.get("scriptId", ""))
 
-            # Stamp visible NPC/itemball onto canvas
-            if spr_path and o.get("spriteId") not in ("SPRITE_SIGNPOST",):
+            # Stamp visible NPC/itemball onto canvas (skip invisible hitboxes, debug barriers,
+            # hidden MovePerson cutscene staging actors, and same-tile disguise duplicates)
+            should_stamp = (
+                bool(spr_path)
+                and sp_const not in SKIP_STAMP_SPRITES
+                and o.get("movement") != 53
+                and o["id"] not in moved_scr0
+                and tile_primary_oid.get((o["x"], o["z"])) == o["id"]
+            )
+            if should_stamp:
                 stamp_sprite(lid, px, py, spr_path)
 
             # Item ball?
@@ -1245,13 +1511,23 @@ def main():
         for idx, b in enumerate(ev.get("bgs", [])):
             if b.get("type") != 2:
                 continue
-            pt = tile_to_px(cname, b["x"], b["z"])
+            if p["is_ow"]:
+                # Skip border-duplicated hidden items owned by a neighboring overworld map chunk
+                bcx, bcy = b["x"] // 32, b["z"] // 32
+                if 0 <= bcx < mw and 0 <= bcy < mh:
+                    owner_cname = map_const_by_id.get(mhdrs[bcy * mw + bcx])
+                    if owner_cname and owner_cname != cname and owner_cname in map_placement:
+                        continue
+            pt = tile_to_px(cname, b["x"], b["z"], b.get("y", 0))
             if not pt:
                 continue
             lid, px, py = pt
             sid_str = str(b.get("scriptId", ""))
             std_num = meta["std_by_name"].get(sid_str)
             if std_num and std_num in meta["hidden_items"]:
+                if (lid, std_num) in seen_hidden_keys:
+                    continue
+                seen_hidden_keys.add((lid, std_num))
                 iid, qty = meta["hidden_items"][std_num]
                 title, is_tm, icon, desc = format_item_marker_title(meta, iid, qty, prefix="Hidden: ")
                 add_marker({
@@ -1261,17 +1537,17 @@ def main():
                     "details": f"Hidden item (use Dowsing MCHN). {desc}".strip(),
                 })
 
-        # 7c. Script-triggered Bosses / Trainers (Gym Leaders, E4, Champion, Red, Rivals, Rockets, Kimono Girls)
-        si = scr_info.get(cname, {})
+        # 7c. Script-triggered Bosses / Trainers (Gym Leaders, E4, Champion, Red, Rivals, Rockets, Kimono Girls, MultiBattles)
+        battle_events = si.get("battle_events", [])
+        be_by_tid = {be["tid"]: be for be in battle_events}
+
         # Group Rival starter variants on the same map into a single tabbed marker!
-        rival_tids = [tid for tid in si.get("battles", []) if tid in meta["trainers"]
-                      and meta["trainers"][tid]["classConst"] in ("TRAINERCLASS_RIVAL", "TRAINERCLASS_PASSERBY")]
+        rival_tids = [be["tid"] for be in battle_events if be["tid"] in meta["trainers"]
+                      and meta["trainers"][be["tid"]]["classConst"] in ("TRAINERCLASS_RIVAL", "TRAINERCLASS_PASSERBY")]
         if rival_tids:
-            # Split into battle groups if a map has multiple distinct rival battles (e.g. Indigo Plateau)
             r_objs = [meta["trainers"][tid] for tid in rival_tids if meta["trainers"][tid]["party"]]
             if r_objs:
                 order = {"Chikorita": 0, "Cyndaquil": 1, "Totodile": 2}
-                # Group by approximate ace level (within 3 levels)
                 level_groups = []
                 for ro in sorted(r_objs, key=lambda x: max(m["level"] for m in x["party"])):
                     ace = max(m["level"] for m in ro["party"])
@@ -1283,9 +1559,25 @@ def main():
                             break
                     if not placed_g:
                         level_groups.append((ace, [ro]))
-                # Find rival object position if present, else map center
-                riv_obj = next((o for o in ev.get("objects", []) if "RIVEL" in o.get("spriteId", "") or "RIVAL" in o.get("spriteId", "")), None)
-                pt = tile_to_px(cname, riv_obj["x"], riv_obj["z"]) if riv_obj else (p["layer"], p["x"] + p["w"] // 2, p["y"] + p["h"] // 2)
+                # Resolve exact Rival location:
+                # Prefer non-hidden visible rival object (Burned Tower 1F, Mt. Moon),
+                # else use the exact ambush coord trigger (Cherrygrove, Azalea, Goldenrod Tunnel B2F,
+                # Victory Road 3F, Pokémon League Entrance)!
+                first_be = be_by_tid.get(rival_tids[0], {})
+                riv_coord = first_be.get("coord")
+                riv_obj = next(
+                    (o for o in objs_list if ("RIVEL" in o.get("spriteId", "") or "RIVAL" in o.get("spriteId", "")) and o["id"] not in moved_scr0),
+                    None,
+                )
+                # For Victory Road 3F the ambush happens at the north exit coord (37,21)
+                if riv_coord and (riv_obj is None or cname == "MAP_VICTORY_ROAD_3F"):
+                    cx = riv_coord["x"] + riv_coord.get("w", 1) // 2
+                    cz = riv_coord["z"] + riv_coord.get("h", 1) // 2
+                    pt = tile_to_px(cname, cx, cz)
+                elif riv_obj:
+                    pt = tile_to_px(cname, riv_obj["x"], riv_obj["z"], riv_obj.get("y", 0))
+                else:
+                    pt = (p["layer"], p["x"] + p["w"] // 2, p["y"] + p["h"] // 2)
                 for gi, (_, grp) in enumerate(level_groups):
                     grp.sort(key=lambda x: order.get(RIVAL_STARTER_PICK.get(next((m["species"] for m in x["party"] if m["species"] in RIVAL_STARTER_PICK), ""), ""), 9))
                     first = grp[0]
@@ -1307,43 +1599,144 @@ def main():
                     for ro in grp:
                         placed_trainers.add((cname, ro["id"]))
 
-        # Other script battles (Gym Leaders, E4, Lance, Red, Rocket Executives, Kimono Girls, etc.)
+        # MultiBattles (Team Rocket HQ B2F Ariana+Grunt with Lance; Dragon's Den Lance+Clair with Silver)
+        for mi, me in enumerate(si.get("multi_events", [])):
+            t1 = meta["trainers"].get(me["tid1"])
+            t2 = meta["trainers"].get(me["tid2"])
+            tp = meta["trainers"].get(me["partner"]) if me.get("partner") else None
+            if not t1 or not t2 or not t1["party"] or not t2["party"]:
+                continue
+            placed_trainers.add((cname, t1["id"]))
+            placed_trainers.add((cname, t2["id"]))
+            n1 = f"{t1['className']} {t1['name']}".strip() if t1["name"] and t1["className"].lower() != t1["name"].lower() else t1["className"]
+            n2 = f"{t2['className']} {t2['name']}".strip() if t2["name"] and t2["className"].lower() != t2["name"].lower() else t2["className"]
+            coord = me.get("coord")
+            if coord:
+                cx = coord["x"] + coord.get("w", 1) // 2
+                cz = coord["z"] + coord.get("h", 1) // 2
+                lid, px, py = tile_to_px(cname, cx, cz)
+            else:
+                lid, px, py = p["layer"], p["x"] + p["w"] // 2, p["y"] + p["h"] // 2
+            # Choose representative sprite & portrait for the primary boss
+            spr_path = ""
+            if "ARIANA" in t1["const"]:
+                spr_path = sprite_to_mmodel_path(meta, "SPRITE_RKANBUW")
+            elif "LANCE" in t1["const"]:
+                spr_path = sprite_to_mmodel_path(meta, "SPRITE_WATARU")
+            tr_pic = f"{SPR_TR}{t1['classId']}.png" if (ROOT / SPR_TR / f"{t1['classId']}.png").exists() else ""
+            variants = [{"label": n2, "party": t2["party"], "double": True}]
+            if tp and tp["party"]:
+                p_lbl = f"Partner: {tp['name'] or tp['className']}"
+                variants.append({"label": p_lbl, "party": tp["party"], "double": False, "note": "Your AI partner in this Multi Battle."})
+            partner_txt = f" alongside partner {tp['name'] or tp['className']}" if tp else ""
+            mk = {
+                "id": f"{cname}:multi:{t1['id']}_{t2['id']}", "layer": lid, "category": "gym",
+                "title": f"{n1} & {n2}", "map": mname, "x": px, "y": py,
+                "double": True, "party": t1["party"], "label": n1, "variants": variants,
+                "details": f"Multi Battle against {n1} and {n2}{partner_txt}.",
+            }
+            if spr_path:
+                mk["sprite"] = spr_path
+            if tr_pic:
+                mk["trainerPic"] = tr_pic
+            add_marker(mk)
+
+        # Other script battles (Gym Leaders, E4, Lance, Red, Rocket Executives, Kimono Girls,
+        # Fuchsia/Cinnabar Gym trainers, Elder Li, Kiyo, Route 34/24/25, Rocket HQ B1F, Fighting Dojo rematches)
         rematch_targets = set(GYM_REMATCH_MAP.values())
-        other_script_tids = [
-            tid for tid in si.get("battles", [])
-            if (cname, tid) not in placed_trainers and tid in meta["trainers"]
-            and meta["trainers"][tid]["const"] not in rematch_targets
+        is_dojo = cname == "MAP_SAFFRON_FIGHTING_DOJO"
+        other_script_bes = [
+            be for be in battle_events
+            if (cname, be["tid"]) not in placed_trainers
+            and be["tid"] in meta["trainers"]
+            and (is_dojo or meta["trainers"][be["tid"]]["const"] not in rematch_targets)
         ]
-        # Place non-rematch script battles
+
+        # Track Persian statue trap coords on Rocket HQ B1F so the 2 trap Grunts sit on distinct traps
+        b1f_statue_coords = [
+            (c["x"], c["z"]) for c in ev.get("coords", [])
+            if str(c.get("scriptId", "")) in ("_EV_scr_seq_D35R0102_000 + 1", "_EV_scr_seq_D35R0102_005 + 1")
+        ]
+        b1f_trap_idx = 0
         sb_offset = 0
-        for tid in other_script_tids:
+
+        for be in other_script_bes:
+            tid = be["tid"]
             t = meta["trainers"][tid]
             if not t["party"]:
                 continue
             placed_trainers.add((cname, tid))
             is_boss = t["classConst"] in BOSS_CLASSES
             title = f"{t['className']} {t['name']}".strip() if t["name"] else t["className"]
-            # Avoid duplicate word like "Leader Falkner" vs "Falkner"
             if t["className"].lower() == t["name"].lower():
                 title = t["className"]
+            if is_dojo:
+                title = f"{title} (Dojo Rematch)"
             if t["const"] == "TRAINER_ROCKET_BOSS_GIOVANNI":
                 title = "Rocket Boss Giovanni (Celebi event)"
-            # Try to find matching NPC object on map
-            npc_o = None
-            for o in ev.get("objects", []):
-                if t["name"] and norm(t["name"]) in norm(o.get("spriteId", "") + o.get("id", "")):
-                    npc_o = o
-                    break
-            if npc_o is None and is_boss and ev.get("objects"):
-                # Pick first non-itemball, non-regular-trainer object (often the Gym Leader / Boss)
-                npc_o = next((o for o in ev["objects"] if "itemball" not in str(o.get("scriptId", "")) and "std_trainer" not in str(o.get("scriptId", ""))), None)
-            if npc_o:
-                lid, px, py = tile_to_px(cname, npc_o["x"], npc_o["z"])
+
+            npc_o = be.get("obj")
+            move_pos = be.get("move_pos") or (si.get("move_targets", {}).get(npc_o["id"]) if npc_o else None)
+            coord = be.get("coord")
+            extra_details = ""
+
+            # Special coordinate & sprite resolution from traced script data
+            if cname == "MAP_TEAM_ROCKET_HEADQUARTERS_B1F" and t["const"] in ("TRAINER_TEAM_ROCKET_GRUNT_20", "TRAINER_TEAM_ROCKET_GRUNT_21"):
+                # Persian statue security camera trap grunts
+                if b1f_trap_idx < len(b1f_statue_coords):
+                    tx, tz = b1f_statue_coords[b1f_trap_idx]
+                    b1f_trap_idx += 1
+                    lid, px, py = tile_to_px(cname, tx, tz)
+                else:
+                    lid, px, py = p["layer"], p["x"] + p["w"] // 2 + sb_offset * 16, p["y"] + p["h"] // 2
+                    sb_offset += 1
+                spr_path = sprite_to_mmodel_path(meta, "SPRITE_ROCKETM")
+                extra_details = "Triggered by walking past the Persian security statues on B1F until you flip the hidden switch."
+            elif npc_o and npc_o["id"] in moved_scr0 and move_pos:
+                # Cutscene boss teleported into the room (e.g. Giovanni in Tohjo Falls Hidden Room -> (6,6))
+                lid, px, py = tile_to_px(cname, move_pos[0], move_pos[1])
                 spr_path = sprite_to_mmodel_path(meta, npc_o.get("spriteId", ""))
+                if spr_path:
+                    stamp_sprite(lid, px, py, spr_path)
+            elif npc_o:
+                tx, tz = npc_o["x"], npc_o["z"]
+                # In Ecruteak Dance Theater both Rocket Grunt and Kimono Girl Zuki share stage tile (7,6);
+                # place the Rocket Grunt 1 tile south at (7,7) so both markers are cleanly clickable!
+                if cname == "MAP_ECRUTEAK_DANCE_THEATER" and t["const"] == "TRAINER_TEAM_ROCKET_GRUNT_26":
+                    tz += 1
+                lid, px, py = tile_to_px(cname, tx, tz, npc_o.get("y", 0))
+                spr_path = sprite_to_mmodel_path(meta, npc_o.get("spriteId", ""))
+            elif coord:
+                cx = coord["x"] + coord.get("w", 1) // 2
+                cz = coord["z"] + coord.get("h", 1) // 2
+                lid, px, py = tile_to_px(cname, cx, cz)
+                # For Lance in Lance's Room, check if wataru object exists
+                if "LANCE" in t["const"]:
+                    wo = next((o for o in objs_list if o.get("spriteId") == "SPRITE_WATARU"), None)
+                    if wo:
+                        lid, px, py = tile_to_px(cname, wo["x"], wo["z"], wo.get("y", 0))
+                        spr_path = sprite_to_mmodel_path(meta, "SPRITE_WATARU")
+                    else:
+                        spr_path = sprite_to_mmodel_path(meta, "SPRITE_WATARU")
+                else:
+                    spr_path = ""
             else:
                 lid, px, py = p["layer"], p["x"] + p["w"] // 2 + sb_offset * 16, p["y"] + p["h"] // 2
                 spr_path = ""
                 sb_offset += 1
+
+            # Helpful flavor details for disguised / special script trainers
+            if cname == "MAP_FUCHSIA_GYM" and not is_boss:
+                extra_details = "Disguised as Leader Janine inside Fuchsia Gym."
+            elif cname == "MAP_GOLDENROD_RADIO_TOWER_5F" and t["const"] == "TRAINER_EXECUTIVE_PETREL_PETREL":
+                extra_details = "Disguised as the Radio Tower Director in his 5F office."
+            elif cname == "MAP_TEAM_ROCKET_HEADQUARTERS_B3F" and t["const"] == "TRAINER_EXECUTIVE_PETREL_PETREL_2":
+                extra_details = "Disguised as Giovanni in the B3F Executive office; defeating him reveals the password."
+            elif cname == "MAP_ROUTE_34" and t["const"] in ("TRAINER_ACE_TRAINER_F_IRENE", "TRAINER_ACE_TRAINER_F_JENN"):
+                extra_details = "Battles you solo first (or as a Double Battle with her sister if you have 2+ Pokémon) when passing south of Ilex Forest Gatehouse."
+            elif is_dojo:
+                extra_details = "Post-game Fighting Dojo rematch after obtaining this Gym Leader's Pokégear phone number and calling during their rematch window."
+
             tr_pic = f"{SPR_TR}{t['classId']}.png" if (ROOT / SPR_TR / f"{t['classId']}.png").exists() else ""
             mk = {
                 "id": f"{cname}:boss:{tid}", "layer": lid,
@@ -1351,12 +1744,14 @@ def main():
                 "title": title, "map": mname, "x": px, "y": py,
                 "double": t["double"], "party": t["party"],
             }
+            if extra_details:
+                mk["details"] = extra_details
             if spr_path:
                 mk["sprite"] = spr_path
             if tr_pic:
                 mk["trainerPic"] = tr_pic
-            # Attach Rematch tab if Gym Leader / Elite Four / Champion!
-            rem_const = GYM_REMATCH_MAP.get(t["const"])
+            # Attach Rematch tab if Gym Leader / Elite Four / Champion (on their home map)!
+            rem_const = None if is_dojo else GYM_REMATCH_MAP.get(t["const"])
             if rem_const:
                 rem_id = meta["tr_by_const"].get(rem_const)
                 if rem_id and rem_id in meta["trainers"] and meta["trainers"][rem_id]["party"]:
@@ -1368,22 +1763,28 @@ def main():
                     mk["rematches"] = [{"label": "Rematch", "party": rt["party"], "double": rt["double"], "note": note}]
             add_marker(mk)
 
-        # 7d. Script-triggered Static Wild Battles (Gyarados, Snorlax, Suicune, Lapras, Mewtwo, Birds, Electrode, etc.)
-        # Skip Ho-Oh / Lugia since they have curated version-aware markers with Lv.45/70 notes
-        seen_wilds = set()
-        for wi, (sid, lv, is_shiny) in enumerate(si.get("wilds", [])):
+        # 7d. Script-triggered Static Wild Battles (Gyarados, Snorlax, Suicune, Lapras, Mewtwo, Birds, Electrodes, etc.)
+        # Skip Ho-Oh / Lugia / Sudowoodo since they have curated version-aware markers with Lv.45/70 notes
+        seen_wild_keys = set()
+        for wi, we in enumerate(si.get("wild_events", [])):
+            sid, lv, is_shiny = we["sid"], we["lv"], we["shiny"]
             sp_nm = meta["sp_by_id"].get(sid)
             if not sp_nm or sp_nm in ("Ho-Oh", "Lugia", "Sudowoodo"):
                 continue
-            if (sp_nm, lv) in seen_wilds:
+            sp_o = we.get("obj")
+            # Deduplicate by (species, level, obj_id) so distinct static Electrodes each get their own marker!
+            wkey = (sp_nm, lv, sp_o["id"] if sp_o else None)
+            if wkey in seen_wild_keys:
                 continue
-            seen_wilds.add((sp_nm, lv))
-            # Find sprite object on map matching species
-            sp_o = next((o for o in ev.get("objects", []) if norm(sp_nm) in norm(o.get("spriteId", "") + o.get("id", ""))), None)
+            seen_wild_keys.add(wkey)
             if sp_o:
-                lid, px, py = tile_to_px(cname, sp_o["x"], sp_o["z"])
+                lid, px, py = tile_to_px(cname, sp_o["x"], sp_o["z"], sp_o.get("y", 0))
             else:
-                lid, px, py = p["layer"], p["x"] + p["w"] // 2 + wi * 16, p["y"] + p["h"] // 2
+                sp_o_fb = next((o for o in objs_list if norm(sp_nm) in norm(o.get("spriteId", "") + o.get("id", ""))), None)
+                if sp_o_fb:
+                    lid, px, py = tile_to_px(cname, sp_o_fb["x"], sp_o_fb["z"], sp_o_fb.get("y", 0))
+                else:
+                    lid, px, py = p["layer"], p["x"] + p["w"] // 2 + wi * 16, p["y"] + p["h"] // 2
             shiny_tag = "Shiny " if is_shiny else ""
             ver_note = ""
             if sp_nm == "Kyogre":
@@ -1394,6 +1795,10 @@ def main():
                 ver_note = " (Embedded Tower with Jade Orb, after showing both Kyogre & Groudon to Prof. Oak)"
             elif sp_nm == "Lapras":
                 ver_note = " (Fridays only, requires Surf)"
+            elif sp_nm == "Snorlax" and cname == "MAP_ROUTE_12":
+                ver_note = " (respawns here after Elite Four if defeated on Route 11)"
+            elif sp_nm == "Suicune" and cname == "MAP_BURNED_TOWER_B1F":
+                ver_note = " (respawns here after Elite Four if defeated on Route 25)"
             add_marker({
                 "id": f"{cname}:wild:{sid}:{wi}", "layer": lid, "category": "pokemon",
                 "species": sp_nm,
@@ -1410,8 +1815,13 @@ def main():
                     shop_items.extend((iid, "") for iid in meta["special_marts"][midx])
             shop_list = make_shop_items(meta, shop_items)
             if shop_list:
-                clk = next((o for o in ev.get("objects", []) if "SHOP" in o.get("spriteId", "") or "CLERK" in o.get("id", "").upper()), None)
-                lid, px, py = tile_to_px(cname, clk["x"], clk["z"]) if clk else (p["layer"], p["x"] + p["w"] // 2, p["y"] + p["h"] // 2)
+                mart_objs = si.get("mart_objs", {})
+                clk = next((mart_objs[midx] for midx in si["marts"] if midx in mart_objs), None)
+                if clk is None:
+                    clk = next((o for o in objs_list if "SHOP" in o.get("spriteId", "") or "CLERK" in o.get("id", "").upper()), None)
+                if clk is None and len(objs_list) == 1:
+                    clk = objs_list[0]
+                lid, px, py = tile_to_px(cname, clk["x"], clk["z"], clk.get("y", 0)) if clk else (p["layer"], p["x"] + p["w"] // 2, p["y"] + p["h"] // 2)
                 stitle = mname if mname.endswith("Shop") else f"{mname} Shop"
                 add_marker({
                     "id": f"{cname}:shop", "layer": lid, "category": "npc", "sub": "Poké Mart",
@@ -1431,12 +1841,11 @@ def main():
             if not COLLAPSE_INTERIOR_RE.match(dst) or dst in seen_doors:
                 continue
             seen_doors.add(dst)
-            pt = tile_to_px(ow_c, w["x"], w["z"])
+            pt = tile_to_px(ow_c, w["x"], w["z"], w.get("y", 0))
             if not pt:
                 continue
             lid, px, py = pt
             if dst.endswith("_POKEMART"):
-                # Combine standard badge-tiered stock + any town-specific secondary clerk!
                 dst_si = scr_info.get(dst, {})
                 items_list = list(meta["badge_mart"])
                 for midx in dst_si.get("marts", []):
@@ -1451,26 +1860,27 @@ def main():
                     "sprite": f"{SPR_OW}23.png" if (ROOT / SPR_OW / "23.png").exists() else "",
                 })
             elif dst.endswith("_POKECENTER_1F"):
+                pc_details = "Heal your Pokémon and access the PC."
+                if ow_c == "MAP_OLIVINE":
+                    pc_details += " Also features an optional trainer battle inside against Beauty Charlotte (Lv. 16 Bellossom)."
                 add_marker({
                     "id": f"{ow_c}:pc:{dst}", "layer": lid, "category": "npc", "sub": "Pokémon Center",
                     "title": f"{headers[ow_c]['name']} Pokémon Center", "map": headers[ow_c]["name"],
                     "x": px, "y": py,
-                    "details": "Heal your Pokémon and access the PC.",
+                    "details": pc_details,
                     "sprite": f"{SPR_OW}24.png" if (ROOT / SPR_OW / "24.png").exists() else "",
                 })
 
-    # 7g. Curated static/gift/HM/tutor markers
+    # 7g. Curated static/gift/HM/tutor markers (exact global/local tile coords with BDHC elevation)
     for ci, (cname, cat, title, species, tx, tz, details) in enumerate(CURATED_MARKERS):
         p = map_placement.get(cname)
         if not p:
             continue
-        if p["is_ow"]:
-            # tx, tz for curated overworld markers are relative to the map's top-left chunk
-            px = p["x"] + tx * 16 + 8
-            py = p["y"] + tz * 16 + 8
-            lid = p["layer"]
-        else:
-            lid, px, py = tile_to_px(cname, tx, tz)
+        pt = tile_to_px(cname, tx, tz)
+        if not pt:
+            continue
+        lid, px, py = pt
+        if not p["is_ow"]:
             # Clamp inside inset box so marker is always neatly inside the room
             px = max(p["x"] + 16, min(p["x"] + p["w"] - 16, px))
             py = max(p["y"] + 16, min(p["y"] + p["h"] - 16, py))
@@ -1511,7 +1921,7 @@ def main():
             if key in seen_ent:
                 continue
             seen_ent.add(key)
-            pt = tile_to_px(ow_c, w["x"], w["z"])
+            pt = tile_to_px(ow_c, w["x"], w["z"], w.get("y", 0))
             if not pt:
                 continue
             lid, px, py = pt

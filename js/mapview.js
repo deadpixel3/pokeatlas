@@ -586,7 +586,9 @@
     if (MV.baseLayer) MV.map.removeLayer(MV.baseLayer);
     const bounds = L.latLngBounds(ll(0, 0), ll(L_.width, L_.height));
     if (L_.tiles) {
-      MV.baseLayer = new FastTileLayer(L_.tiles.url, {
+      const dv = PX.GAMES[PX.state.game]?.dataVer;
+      const tileUrl = dv ? `${L_.tiles.url}?v=${dv}` : L_.tiles.url;
+      MV.baseLayer = new FastTileLayer(tileUrl, {
         tileSize: L_.tiles.size,
         minNativeZoom: L_.tiles.minNativeZoom,
         maxNativeZoom: L_.tiles.maxNativeZoom,

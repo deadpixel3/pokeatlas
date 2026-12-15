@@ -53,7 +53,111 @@ class HgssRenderer:
         self._bm_tex_cache = {}
         self._bld_cache = {}
         self._ld_cache = {}
+        self._bdhc_cache = {}
+        self._mx_cache = {}
         self._ow_cache = {}
+
+    def parse_bdhc(self, ld_id: int):
+        """Parse HGSS BDHC (Binary Height Data Container) from land_data NARC."""
+        if ld_id in self._bdhc_cache:
+            return self._bdhc_cache[ld_id]
+        if ld_id == 65535 or ld_id >= len(self.ld_narc):
+            self._bdhc_cache[ld_id] = None
+            return None
+        ld = self.ld_narc[ld_id]
+        if len(ld) < 16:
+            self._bdhc_cache[ld_id] = None
+            return None
+        p_sz, b_sz, m_sz, h_sz = struct.unpack_from("<IIII", ld, 0)
+        o = 16
+        if o + 4 <= len(ld) and struct.unpack_from("<H", ld, o)[0] == 0x1234:
+            o += 4 + struct.unpack_from("<H", ld, o + 2)[0]
+        h = ld[o + p_sz + b_sz + m_sz : o + p_sz + b_sz + m_sz + h_sz]
+        if len(h) < 16 or h[:4] != b"BDHC":
+            self._bdhc_cache[ld_id] = None
+            return None
+        n_pts, n_slp, n_hgt, n_plt, n_str, n_idx = struct.unpack_from("<HHHHHH", h, 4)
+        off = 16
+        pts = [(x / 65536.0, z / 65536.0) for x, z in (struct.unpack_from("<ii", h, off + i * 8) for i in range(n_pts))]
+        off += n_pts * 8
+        slopes = [(a / 4096.0, b / 4096.0, c / 4096.0) for a, b, c in (struct.unpack_from("<iii", h, off + i * 12) for i in range(n_slp))]
+        off += n_slp * 12
+        heights = [struct.unpack_from("<i", h, off + i * 4)[0] / 65536.0 for i in range(n_hgt)]
+        off += n_hgt * 4
+        plates = [struct.unpack_from("<HHHH", h, off + i * 8) for i in range(n_plt)]
+        off += n_plt * 8
+        stripes = [(zmax / 65536.0, cnt, ioff) for zmax, cnt, ioff in (struct.unpack_from("<iHH", h, off + i * 8) for i in range(n_str))]
+        off += n_str * 8
+        indices = list(struct.unpack_from(f"<{n_idx}H", h, off))
+        res = (pts, slopes, heights, plates, stripes, indices)
+        self._bdhc_cache[ld_id] = res
+        return res
+
+    def get_chunk_max_y(self, ld_id: int) -> float:
+        """Maximum walkable BDHC plate height (in world units) for a chunk."""
+        bdhc = self.parse_bdhc(ld_id)
+        if not bdhc:
+            return 0.0
+        pts, slopes, heights, plates, _, _ = bdhc
+        mx = 0.0
+        for p0, p1, si, hi in plates:
+            a, b, c = slopes[si]
+            if abs(b) < 1e-4:
+                continue
+            d = heights[hi]
+            x0, z0 = pts[p0]
+            x1, z1 = pts[p1]
+            for x in (x0, x1):
+                for z in (z0, z1):
+                    y = -(a * x + c * z + d) / b * 16.0
+                    if y > mx:
+                        mx = y
+        return mx
+
+    def get_tile_height(self, mx_id: int, tx: int, tz: int, obj_y_raw: int = 0, default_y: float = 0.0):
+        """Return (world_y, has_bdhc_plate) for map tile (tx, tz) in matrix mx_id.
+        When obj_y_raw != 0, it stores the explicit 20.12 fixed-point world height (e.g. bridges).
+        """
+        if mx_id not in self._mx_cache:
+            self._mx_cache[mx_id] = self.parse_matrix(mx_id)
+        w, h, _, _, mdls = self._mx_cache[mx_id]
+        cx, cy = tx // 32, tz // 32
+        if not (0 <= cx < w and 0 <= cy < h):
+            return (obj_y_raw / 4096.0 if obj_y_raw else default_y), False
+        mdl = mdls[cy * w + cx]
+        if mdl == 65535:
+            return (obj_y_raw / 4096.0 if obj_y_raw else default_y), False
+        bdhc = self.parse_bdhc(mdl)
+        if not bdhc:
+            return (obj_y_raw / 4096.0 if obj_y_raw else default_y), False
+        pts, slopes, heights, plates, stripes, indices = bdhc
+        wx = (tx % 32) - 15.5
+        wz = (tz % 32) - 15.5
+        cand = []
+        for zmax, cnt, ioff in stripes:
+            if wz <= zmax + 1e-4:
+                cand = indices[ioff : ioff + cnt]
+                break
+        hits = []
+        for pidx in cand:
+            p0, p1, si, hi = plates[pidx]
+            x0, z0 = pts[p0]
+            x1, z1 = pts[p1]
+            if min(x0, x1) - 1e-3 <= wx <= max(x0, x1) + 1e-3 and min(z0, z1) - 1e-3 <= wz <= max(z0, z1) + 1e-3:
+                a, b, c = slopes[si]
+                if abs(b) > 1e-4:
+                    y = -(a * wx + c * wz + heights[hi]) / b * 16.0
+                    hits.append(y)
+        if obj_y_raw:
+            ey = obj_y_raw / 4096.0
+            if hits:
+                # Snap to closest BDHC plate if within 1 tile, else use explicit obj_y
+                best = min(hits, key=lambda v: abs(v - ey))
+                return (best if abs(best - ey) <= 16.0 else ey), True
+            return ey, False
+        if hits:
+            return max(hits), True
+        return default_y, False
 
     def get_area_info(self, ad_id: int):
         if ad_id >= len(self.ad_narc):
@@ -227,22 +331,16 @@ class HgssRenderer:
 
     def render_inset(self, mx_id: int, ad_id: int, map_id: int = 0, ad_by_map_id: dict = None):
         """Render a non-overworld map matrix as a tight-cropped RGBA image.
-        Returns (rgba_img_arr, origin_x, origin_y) where map tile (tx, tz) lands at:
+        Returns (rgba_img_arr, origin_x, origin_y) where map tile (tx, tz) at height gy lands at:
           px = tx * 16 + 8 - origin_x
-          py = tz * 16 + 8 - origin_y
+          py = tz * 16 + 8 - TILT * gy - origin_y
         """
         w, h, hdrs, alts, mdls = self.parse_matrix(mx_id)
-        pad_top = 128
-        pad_bot = 32
-        pad_lr = 32
-        cw = w * 512 + pad_lr * 2
-        ch = h * 512 + pad_top + pad_bot
-        canvas = np.zeros((ch, cw, 4), dtype=np.uint8)
-        zbuf = np.full((ch, cw), -1e9, dtype=np.float32)
 
         # Detect base_y from first valid chunk's lowest walkable floor or 0.0
         base_y = 0.0
         active = []
+        max_y = 0.0
         for cy in range(h):
             for cx in range(w):
                 idx = cy * w + cx
@@ -254,8 +352,19 @@ class HgssRenderer:
                 gx = cx * 512.0 + 256.0
                 gz = cy * 512.0 + 256.0
                 active.append((mdl, ad, gx, gz))
+                cy_max = self.get_chunk_max_y(mdl)
+                if cy_max > max_y:
+                    max_y = cy_max
         if not active:
             return None, 0, 0
+
+        pad_top = max(128, min(400, int(max_y * TILT) + 64))
+        pad_bot = 32
+        pad_lr = 32
+        cw = w * 512 + pad_lr * 2
+        ch = h * 512 + pad_top + pad_bot
+        canvas = np.zeros((ch, cw, 4), dtype=np.uint8)
+        zbuf = np.full((ch, cw), -1e9, dtype=np.float32)
 
         for pm in (0, 1):
             for mdl, ad, gx, gz in active:
