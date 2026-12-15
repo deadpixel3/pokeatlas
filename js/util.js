@@ -6,9 +6,9 @@
   PX.BUILD = ((document.currentScript && document.currentScript.src.match(/[?&]v=([^&]+)/)) || [])[1] || "0";
 
   PX.GAMES = {
-    frlg: { id: "frlg", label: "FireRed & LeafGreen", short: "FRLG", files: ["map", "dex", "guide"], dataVer: "36", accent: "#f97316", gen: 3 },
-    emerald: { id: "emerald", label: "Emerald", short: "Emerald", files: ["map", "dex", "guide"], dataVer: "35", accent: "#10b981", gen: 3 },
-    hgss: { id: "hgss", label: "HeartGold & SoulSilver", short: "HGSS", files: ["map", "dex", "guide"], dataVer: "37", accent: "#eab308", gen: 4 },
+    frlg: { id: "frlg", label: "FireRed & LeafGreen", short: "FRLG", files: ["map", "dex", "guide"], dataVer: "37", accent: "#f97316", gen: 3 },
+    emerald: { id: "emerald", label: "Emerald", short: "Emerald", files: ["map", "dex", "guide"], dataVer: "36", accent: "#10b981", gen: 3 },
+    hgss: { id: "hgss", label: "HeartGold & SoulSilver", short: "HGSS", files: ["map", "dex", "guide"], dataVer: "38", accent: "#eab308", gen: 4 },
   };
 
   PX.VER_LABELS = { FR: "FireRed", LG: "LeafGreen", HG: "HeartGold", SS: "SoulSilver" };
@@ -109,14 +109,25 @@
         }
       }
     }
-    // gift/static markers
+    // gift/static & in-game trade markers
     d.giftAvail = {};
     for (const m of d.map.markers) {
-      if (m.category !== "pokemon") continue;
-      const sp = m.species || PX.speciesFromTitle(m.title);
-      if (!sp) continue;
-      const k = PX.norm(sp);
-      (d.giftAvail[k] = d.giftAvail[k] || []).push(m);
+      if (m.category === "pokemon") {
+        const sp = m.species || PX.speciesFromTitle(m.title);
+        if (!sp) continue;
+        const k = PX.norm(sp);
+        (d.giftAvail[k] = d.giftAvail[k] || []).push(m);
+      } else if (m.trade || (m.trades && m.trades.length)) {
+        const trs = m.trades && m.trades.length ? m.trades : [m.trade];
+        const seenSp = new Set();
+        for (const tr of trs) {
+          if (!tr || !tr.receive) continue;
+          const k = PX.norm(tr.receive);
+          if (seenSp.has(k)) continue;
+          seenSp.add(k);
+          (d.giftAvail[k] = d.giftAvail[k] || []).push(m);
+        }
+      }
     }
   };
 
@@ -161,6 +172,7 @@
   PX.itemIconUrl = (name) => {
     let n = String(name || "")
       .replace(/^Inside [^:]*:\s*/i, "") // strip the "Inside <building>:" prefix of interior markers
+      .replace(/^[^:]+:\s*Gift\s+/i, "") // e.g. "Monica of Monday: Gift Sharp Beak"
       .replace(/^(?:NPC\s+)?Gift:\s*/i, "")
       .replace(/^Hidden:\s*/i, "")
       .replace(/\s*·\s*.*$/, "")

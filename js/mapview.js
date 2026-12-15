@@ -748,6 +748,17 @@
   }
 
   // ---------------- Markers ----------------
+  const SUB_ICONS = {
+    "In-Game Trade": "⇄",
+    "Move Tutor": "🎓",
+    "Service NPC": "🔧",
+    "Prize Exchange": "🎰",
+    "Healer": "💚",
+    "Poké Mart": "🛒",
+    "Shop": "🛒",
+    "Pokémon Center": "🏥",
+  };
+
   function markerVisual(m) {
     const c = PX.CATEGORIES[m.category] || { color: "#64748b", icon: "•" };
     let img = "";
@@ -755,12 +766,15 @@
       img = m.icon || PX.itemIconUrl(m.title);
     } else if (m.category === "pokemon") {
       img = m.icon || PX.iconUrl(m.species || PX.speciesFromTitle(m.title));
+    } else if (m.trade && m.trade.receive) {
+      img = PX.iconUrl(m.trade.receive) || m.sprite || "";
     } else if (m.giftNpc) {
       img = m.icon || PX.itemIconUrl(m.title);
     } else if (m.sprite) {
       img = m.sprite;
     }
-    return { c, img: PX.assetUrl(img) };
+    const fallbackIcon = (m.sub && SUB_ICONS[m.sub]) || c.icon;
+    return { c: { ...c, icon: fallbackIcon }, img: PX.assetUrl(img) };
   }
 
   function makeIcon(m) {
@@ -770,9 +784,14 @@
     const inner = img
       ? `<img src="${esc(img)}" alt="" draggable="false" decoding="async" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'mk-emoji',textContent:'${c.icon}'}))" />`
       : `<span class="mk-emoji">${c.icon}</span>`;
+    const extraCls = [
+      found ? "found" : "",
+      m.category === "hidden_item" ? "hidden-item" : "",
+      m.trade ? "has-trade" : "",
+    ].filter(Boolean).join(" ");
     return L.divIcon({
       className: "mk-wrap",
-      html: `<div class="mk cat-${m.category} ${found ? "found" : ""} ${m.category === "hidden_item" ? "hidden-item" : ""}" data-mid="${esc(m.id)}" style="--cc:${c.color}">${inner}</div>`,
+      html: `<div class="mk cat-${m.category} ${extraCls}" data-mid="${esc(m.id)}" style="--cc:${c.color}">${inner}</div>`,
       iconSize: [hit, hit],
       iconAnchor: [hit / 2, hit / 2],
     });
@@ -993,13 +1012,64 @@
     }
     const c = PX.CATEGORIES[m.category] || { label: m.category, color: "#64748b", icon: "•" };
     const { img } = markerVisual(m);
+    const heroImg = m.trade && m.sprite ? PX.assetUrl(m.sprite) : img;
     let html = `<div class="drawer-hero">
-      ${m.trainerPic ? `<img class="trainer-pic" src="${esc(m.trainerPic)}" alt="" onerror="this.remove()"/>` : img ? `<img class="hero-icon" src="${esc(img)}" alt="" onerror="this.remove()"/>` : ""}
+      ${m.trainerPic ? `<img class="trainer-pic" src="${esc(m.trainerPic)}" alt="" onerror="this.remove()"/>` : heroImg ? `<img class="hero-icon" src="${esc(heroImg)}" alt="" onerror="this.remove()"/>` : ""}
       <div><div class="drawer-title">${esc(m.title)}</div>
-      <div class="drawer-meta"><a href="#" class="zone-jump" data-layer="${esc(m.layer)}">📍 ${esc(m.map || "")}</a>${m.badge ? ` <span class="pill">${esc(m.badge)}</span>` : ""}${m.double ? ` <span class="pill">Double Battle</span>` : ""}</div></div></div>`;
+      <div class="drawer-meta"><a href="#" class="zone-jump" data-layer="${esc(m.layer)}">📍 ${esc(m.map || "")}</a>${m.sub ? ` <span class="pill">${esc(m.sub)}</span>` : ""}${m.badge ? ` <span class="pill">${esc(m.badge)}</span>` : ""}${m.double ? ` <span class="pill">Double Battle</span>` : ""}</div></div></div>`;
 
     if (m.details) html += `<p class="drawer-details">${esc(m.details)}</p>`;
     if (m.items && m.items.length && m.party) html += `<div class="drawer-sub">Uses items: ${m.items.map(esc).join(", ")}</div>`;
+
+    if (m.trade || (m.trades && m.trades.length)) {
+      const trList = m.trades && m.trades.length ? m.trades : [m.trade];
+      const renderSide = (spName, subLabel) => {
+        const p = PX.species(spName);
+        if (!p) return `<div class="trade-side"><span class="trade-any">✨</span><div class="trade-sp">${esc(spName)}</div>${subLabel ? `<div class="muted small">${esc(subLabel)}</div>` : ""}</div>`;
+        return `<div class="trade-side">
+          ${PX.pokeIcon(p.name, "poke-icon lg")}
+          <div class="trade-sp"><a href="#" class="dex-link" data-species="${esc(p.name)}">${esc(p.name)}</a></div>
+          ${subLabel ? `<div class="muted small">${esc(subLabel)}</div>` : ""}
+          <div class="pm-types">${p.types.map((t) => PX.typeBadge(t, true)).join("")}</div>
+        </div>`;
+      };
+      html += `<div class="drawer-section"><div class="section-label">In-Game Pokémon Trade</div>`;
+      for (const tr of trList) {
+        const verTag = tr.ver ? `<span class="ver-pill ${tr.ver.toLowerCase()} on">${esc(tr.ver)}</span>` : "";
+        const giveSub = tr.giveNote || "";
+        const recvSub = tr.nickname ? `"${tr.nickname}"` : "";
+        const metaPills = [];
+        if (tr.item) metaPills.push(`<span class="trade-pill">${PX.img(PX.itemIconUrl(tr.item), "item-icon")}<span>Holds ${esc(tr.item)}</span></span>`);
+        if (tr.nature) metaPills.push(`<span class="pill">${esc(tr.nature)} nature</span>`);
+        if (tr.ot) metaPills.push(`<span class="pill">OT: ${esc(tr.ot)}</span>`);
+        if (tr.note) metaPills.push(`<span class="pill unlock">${esc(tr.note)}</span>`);
+        const recvP = PX.species(tr.receive);
+        html += `<div class="trade-card">
+          ${verTag ? `<div class="trade-ver">${verTag}</div>` : ""}
+          <div class="trade-row">
+            ${renderSide(tr.give, giveSub ? `Give · ${giveSub}` : "You give")}
+            <div class="trade-arrow" aria-hidden="true">⇄</div>
+            ${renderSide(tr.receive, recvSub ? `Receive · ${recvSub}` : "You receive")}
+          </div>
+          ${metaPills.length ? `<div class="trade-meta">${metaPills.join("")}</div>` : ""}
+          ${recvP ? PX.weakHtml(recvP.types) : ""}
+        </div>`;
+      }
+      html += `</div>`;
+    }
+
+    if (m.tutorMoves && m.tutorMoves.length) {
+      html += `<div class="drawer-section"><div class="section-label">Moves taught (${m.tutorMoves.length})</div><div class="tutor-list">${m.tutorMoves
+        .map((tm) => {
+          const mvName = typeof tm === "string" ? tm : tm.move;
+          const cost = typeof tm === "string" ? "" : tm.cost;
+          const mv = PX.move(mvName);
+          const tc = mv ? PX.TYPE_COLORS[mv.type] : "#475569";
+          const tip = mv ? `${mv.type} · ${mv.cat}${mv.power ? " · " + mv.power + " pow" : ""}${mv.acc ? " · " + mv.acc + "%" : ""}` : "";
+          return `<div class="tutor-row"><span class="move-chip" style="--tc:${tc}" title="${esc(tip)}">${esc(mvName)}</span>${mv ? `<span class="muted small">${esc(mv.type)}${mv.power ? ` · ${mv.power}` : ""}</span>` : ""}${cost ? `<span class="tutor-cost">${esc(cost)}</span>` : ""}</div>`;
+        })
+        .join("")}</div></div>`;
+    }
 
     if (m.party && m.party.length) {
       html += PX.teamTabsHtml(m);
@@ -1019,8 +1089,16 @@
     }
 
     if (m.shop && m.shop.length) {
-      html += `<div class="drawer-section"><div class="section-label">Shop inventory</div><div class="shop-list">${m.shop
-        .map((s) => `<div class="shop-row">${PX.img(s.icon || PX.itemIconUrl(s.name), "item-icon")}<span>${PX.shopName(s.name)}</span><span class="price">₽${s.price}</span></div>`)
+      const shopTitle = m.sub === "Prize Exchange" ? "Prize exchange" : "Shop inventory";
+      html += `<div class="drawer-section"><div class="section-label">${shopTitle}</div><div class="shop-list">${m.shop
+        .map((s) => {
+          const iconUrl = s.icon || (s.species ? PX.iconUrl(s.species) : PX.itemIconUrl(s.name));
+          const labelHtml = s.species
+            ? `<a href="#" class="dex-link" data-species="${esc(s.species)}">${PX.shopName(s.name)}</a>`
+            : `<span>${PX.shopName(s.name)}</span>`;
+          const priceHtml = s.priceText ? esc(s.priceText) : `₽${s.price}`;
+          return `<div class="shop-row">${PX.img(iconUrl, s.species ? "poke-icon sm" : "item-icon")}${labelHtml}<span class="price">${priceHtml}</span></div>`;
+        })
         .join("")}</div></div>`;
     }
 
@@ -1097,6 +1175,7 @@
     MV._zoneOpen = zoneId;
     MV.selectedId = null;
     const zm = d.map.markers.filter((m) => m.layer === L_.id && m.x >= z.x && m.x <= z.x + z.w && m.y >= z.y && m.y <= z.y + z.h && PX.CATEGORIES[m.category]?.count);
+    const zNpcs = d.map.markers.filter((m) => m.layer === L_.id && m.x >= z.x && m.x <= z.x + z.w && m.y >= z.y && m.y <= z.y + z.h && m.category === "npc");
     const vers = d.map.meta.versions || [];
     let html = `<div class="drawer-title">${esc(z.name)}</div>`;
     if (vers.length > 1) {
@@ -1105,6 +1184,14 @@
         .join("")}</div>`;
     }
     html += `<div class="drawer-section"><div class="section-label">Wild Pokémon</div>${PX.encounterHtml(z, PX.state.ver)}</div>`;
+    if (zNpcs.length) {
+      html += `<div class="drawer-section"><div class="section-label">Notable people, trades & shops (${zNpcs.length})</div><div class="zone-markers">${zNpcs
+        .map((m) => {
+          const { img, c } = markerVisual(m);
+          return `<a href="#" class="zone-mk" data-id="${esc(m.id)}">${img ? PX.img(img, "item-icon") : `<span>${c.icon}</span>`}<span>${esc(m.title)}</span></a>`;
+        })
+        .join("")}</div></div>`;
+    }
     if (zm.length) {
       const f = zm.filter((m) => PX.isFound(m.id)).length;
       html += `<div class="drawer-section"><div class="section-label">In this area · ${f}/${zm.length} found</div><div class="zone-markers">${zm

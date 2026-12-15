@@ -341,6 +341,53 @@ def load_all_metadata(rom: NdsRom):
         secret = [struct.unpack_from("<HBB", raw, 4 + (12 + k) * 4) for k in range(6)]
         headbutt_by_map[mid] = (nr, ns, common, rare, secret)
 
+    # Parse in-game NPC trades from ROM a/1/1/2 + msg_0200 (0..12 nicknames, 13..25 OTs)
+    tradelist_narc = rom.read_narc("a/1/1/2")
+    trade_msgs = load_msg(200)
+    natures = [
+        "Hardy", "Lonely", "Brave", "Adamant", "Naughty",
+        "Bold", "Docile", "Relaxed", "Impish", "Lax",
+        "Timid", "Hasty", "Serious", "Jolly", "Naive",
+        "Modest", "Mild", "Quiet", "Bashful", "Rash",
+        "Calm", "Gentle", "Sassy", "Careful", "Quirky",
+    ]
+    npc_trades = {}
+    num_trades = len(tradelist_narc)
+    for ti, raw in enumerate(tradelist_narc):
+        if len(raw) < 84:
+            continue
+        vals = struct.unpack_from("<21i", raw, 0)
+        recv_sp = sp_by_id.get(vals[0], f"#{vals[0]}")
+        ask_sp = sp_by_id.get(vals[19], f"#{vals[19]}")
+        held_id = vals[15]
+        held_nm = item_names[held_id] if 0 < held_id < len(item_names) else ""
+        pid = vals[14] & 0xFFFFFFFF
+        nick = trade_msgs[ti] if ti < len(trade_msgs) else ""
+        ot = trade_msgs[ti + num_trades] if (ti + num_trades) < len(trade_msgs) else ""
+        npc_trades[ti] = {
+            "id": ti,
+            "give": ask_sp,
+            "receive": recv_sp,
+            "nickname": nick,
+            "ot": ot,
+            "item": held_nm,
+            "nature": natures[pid % 25],
+            "ivs": list(vals[1:7]),
+        }
+
+    # Parse Battle Frontier & Headbutt Move Tutors from src/field/scrcmd_move_tutor.c
+    move_tutors = defaultdict(list)
+    mt_path = DECOMP / "src" / "field" / "scrcmd_move_tutor.c"
+    if mt_path.exists():
+        mt_txt = mt_path.read_text(encoding="utf-8", errors="ignore")
+        mv_by_id = {v: mv_by_norm.get(norm(k[5:].replace("_", " ")), k[5:].replace("_", " ").title())
+                    for k, v in mv_by_const.items() if k.startswith("MOVE_")}
+        for m in re.finditer(r"\{\s*(MOVE_\w+),\s*(\d+),\s*(MOVE_TUTOR_NPC_\w+)\s*\}", mt_txt):
+            mc, bp, npc_k = m.group(1), int(m.group(2)), m.group(3)
+            raw_mv = mc[5:].replace("_", " ").title()
+            mv_nm = mv_by_norm.get(norm(raw_mv), raw_mv)
+            move_tutors[npc_k].append({"move": mv_nm, "cost": f"{bp} BP" if bp > 0 else "Free"})
+
     return {
         "dex": dex, "sp_by_id": sp_by_id, "sp_by_norm": sp_by_norm, "mv_by_norm": mv_by_norm,
         "tm_moves": tm_moves, "sp_by_const": sp_by_const, "mv_by_const": mv_by_const,
@@ -353,6 +400,7 @@ def load_all_metadata(rom: NdsRom):
         "itemballs": itemballs, "hidden_items": hidden_items, "trainers": trainers,
         "badge_mart": badge_mart, "special_marts": special_marts,
         "enc_json": enc_json, "enc_by_key": enc_by_key, "headbutt_by_map": headbutt_by_map,
+        "npc_trades": npc_trades, "move_tutors": dict(move_tutors),
     }
 
 
@@ -978,12 +1026,294 @@ CURATED_MARKERS = [
      None, 9, 7, "Bring the Red Scale (obtained after battling/catching the Red Gyarados at Lake of Rage) to Mr. Pokémon to receive the Exp. Share."),
     ("MAP_GOLDENROD_FLOWER_SHOP", "npc", "Gift: SquirtBottle (after Whitney's Plain Badge)",
      None, 3, 5, "After earning the Plain Badge from Whitney, the florist gives you the SquirtBottle needed to move Sudowoodo on Route 36."),
-    ("MAP_BLACKTHORN_MOVE_TUTOR_HOUSE", "npc", "Move Deleter, Move Relearner & Dragon/Starter Tutors",
-     None, 5, 5, "Forget moves for free, relearn level-up moves for a Heart Scale, or learn Blast Burn / Frenzy Plant / Hydro Cannon / Draco Meteor."),
     ("MAP_ILEX_FOREST", "npc", "Move Tutor: Headbutt",
-     None, 36, 37, "Teaches Headbutt to compatible Pokémon for free so you can shake Headbutt trees for wild Pokémon."),
-    ("MAP_GOLDENROD_TUNNEL_B1F", "npc", "Underground Shops (Herb Shop, Bargain Shop, Haircut Brothers)",
-     None, 10, 21, "Underground tunnel beneath Goldenrod City with the Herb Shop (Sat/Sun), Bargain Shop (Mon mornings), and Haircut Brothers."),
+     None, 36, 37, "Teaches Headbutt to compatible Pokémon for free (unlimited uses) so you can shake Headbutt trees for wild Pokémon."),
+    # Key NPC Gift Items & TMs (exact tile coords from pokeheartgold zone_event JSONs)
+    ("MAP_GOLDENROD_DEPARTMENT_STORE_5F", "tm", "Gift: TM27 Return or TM21 Frustration (Sundays only)",
+     None, 23, 5, "Appears behind the counter on Sundays only. Checks your lead Pokémon's friendship: high friendship (150+) receives TM27 Return; low friendship (≤50) receives TM21 Frustration."),
+    ("MAP_AZALEA_CHARCOAL_KILN", "npc", "Gift: Charcoal",
+     None, 2, 6, "After rescuing the runaway Farfetch'd in Ilex Forest, speak to the Charcoal Maker's master to receive Charcoal (boosts Fire-type moves by 20%)."),
+    ("MAP_NATIONAL_PARK", "npc", "Gift: Quick Claw",
+     None, 62, 76, "Talk to the woman sitting on the bench next to her Persian in the southeast corner of National Park to receive a Quick Claw."),
+    ("MAP_SLOWPOKE_WELL_B2F", "npc", "Gift: King's Rock",
+     None, 10, 7, "Deep inside Slowpoke Well B2F (requires Surf & Strength). Talk to the scientist to receive a King's Rock (evolves Poliwhirl → Politoed & Slowpoke → Slowking when traded)."),
+    ("MAP_DARK_CAVE_ROUTE_45_SIDE", "npc", "Gift: BlackGlasses",
+     None, 16, 12, "Enter Dark Cave from Route 45 and talk to the man wearing sunglasses to receive BlackGlasses (boosts Dark-type moves by 20%)."),
+    ("MAP_CHERRYGROVE", "npc", "Gift: Mystic Water",
+     None, 530, 406, "Surf out to the small island in western Cherrygrove City and talk to the man there to receive Mystic Water (boosts Water-type moves by 20%)."),
+    ("MAP_ROUTE_30_APRICORN_HOUSE", "npc", "Gift: Apricorn Box",
+     None, 5, 5, "Talk to the man inside this house on Route 30 to receive the Apricorn Box so you can collect Apricorns from trees for Kurt."),
+    ("MAP_ROUTE_31", "tm", "Gift: TM44 Rest (deliver Kenya Spearow)",
+     None, 540, 271, "Deliver Kenya (the Lv. 20 Spearow from the Route 35 North Gate guard) to the sleeping man on Route 31 to receive TM44 Rest (and an HP Up back from the guard)."),
+    ("MAP_ROUTE_31_VIOLET_GATEHOUSE", "npc", "Gift: Vs. Recorder",
+     None, 6, 4, "Lyra/Ethan meets you in the Route 31 gatehouse to Violet City and gives you the Vs. Recorder."),
+    ("MAP_ROUTE_32", "npc", "Gift: Miracle Seed",
+     None, 477, 305, "After defeating Falkner in Violet City, talk to this man on northern Route 32 to receive a Miracle Seed (boosts Grass-type moves by 20%)."),
+    ("MAP_ROUTE_32", "tm", "Gift: TM05 Roar",
+     None, 471, 312, "Cut the small tree on northern Route 32 and talk to the man inside the clearing to receive TM05 Roar."),
+    ("MAP_ROUTE_34", "npc", "Gift: Power Herb (defeat the 3 Cooltrainer sisters)",
+     None, 370, 476, "Surf south to the hidden beach on Route 34 and defeat all three sisters (Irene, Jenn & Kate) to receive a Power Herb."),
+    ("MAP_ROUTE_34_ILEX_FOREST_GATEHOUSE", "tm", "Gift: TM12 Taunt",
+     None, 9, 7, "Talk to the woman with the Butterfree inside the Ilex Forest gatehouse to receive TM12 Taunt."),
+    ("MAP_ROUTE_36", "npc", "Gift: Berry Pots (after clearing Sudowoodo)",
+     None, 415, 249, "After clearing Sudowoodo on Route 36, the florist appears here and gives you the Berry Pots (plus Oran & Pecha Berries) to grow Berries on the go."),
+    ("MAP_ROUTE_43_GATEHOUSE", "tm", "Gift: TM36 Sludge Bomb (after clearing Rocket HQ)",
+     None, 1, 8, "After clearing Team Rocket's Mahogany HQ, talk to the gate guard on Route 43 to receive TM36 Sludge Bomb."),
+    ("MAP_LAKE_OF_RAGE_HIDDEN_POWER_HOUSE", "tm", "Gift: TM10 Hidden Power",
+     None, 5, 5, "Cut the bushes west of the Lake of Rage to reach this hidden cabin and receive TM10 Hidden Power."),
+    ("MAP_GOLDENROD_RADIO_TOWER_3F", "tm", "Gift: TM11 Sunny Day (after clearing Team Rocket)",
+     None, 24, 14, "After driving Team Rocket out of the Goldenrod Radio Tower, talk to this woman on 3F to receive TM11 Sunny Day."),
+    ("MAP_GOLDENROD_RADIO_TOWER_4F", "npc", "Gift: BrightPowder (from DJ Mary after Team Rocket)",
+     None, 21, 11, "After liberating the Goldenrod Radio Tower, speak to DJ Mary on 4F to receive BrightPowder."),
+    ("MAP_SS_AQUA_1F_NORTHWEST_ROOMS", "npc", "Gift: Metal Coat (S.S. Aqua quest)",
+     None, 9, 8, "On your first S.S. Aqua voyage from Olivine to Vermilion, find the gentleman's lost granddaughter in the Captain's cabin to receive a Metal Coat (evolves Onix → Steelix & Scyther → Scizor)."),
+    ("MAP_SS_AQUA_CAPTAIN_ROOM", "npc", "Gift: Arceus Type Plates / Nugget (S.S. Aqua voyages)",
+     None, 9, 4, "On each subsequent S.S. Aqua voyage between Olivine and Vermilion, the Captain gives you one of the 16 elemental Plates (then a Nugget once you have all 16)."),
+    ("MAP_PEWTER", "npc", "Gift: Silver Wing (HG) / Rainbow Wing (SS)",
+     None, 1069, 94, "Talk to the old man on the eastern hill of Pewter City to receive the Silver Wing (HeartGold, unlocks Lv. 70 Lugia in Whirl Islands) or Rainbow Wing (SoulSilver, unlocks Lv. 70 Ho-Oh in Bell Tower)."),
+    ("MAP_VERMILION", "npc", "Gift: PP Max",
+     None, 1326, 309, "Talk to the man near the eastern side of Vermilion City to receive a PP Max."),
+    ("MAP_VERMILION_POKEMON_FAN_CLUB", "npc", "Gift: Rare Candy (Chairman)",
+     None, 14, 5, "Listen to the Pokémon Fan Club Chairman talk about his Rapidash to receive a Rare Candy."),
+    ("MAP_VERMILION_POKEMON_FAN_CLUB", "npc", "Gift: Lost Item (Copycat's Poké Doll)",
+     None, 5, 8, "After speaking with Copycat in Saffron City, talk to the man sitting at the table here to recover her Lost Item (Clefairy Doll)."),
+    ("MAP_SAFFRON_COPYCAT_HOUSE_2F", "npc", "Gift: Magnet Train Pass",
+     None, 5, 7, "Return Copycat's Lost Item from the Vermilion Pokémon Fan Club to receive the Pass for the Saffron–Goldenrod Magnet Train."),
+    ("MAP_SAFFRON_MR_PSYCHIC_HOUSE", "tm", "Gift: TM29 Psychic",
+     None, 8, 5, "Talk to Mr. Psychic in southeastern Saffron City to receive TM29 Psychic."),
+    ("MAP_SAFFRON_SILPH_CO_HQ", "npc", "Gift: Up-Grade",
+     None, 4, 4, "Talk to the Silph Co. security guard on the left side of the lobby to receive an Up-Grade (evolves Porygon → Porygon2 when traded)."),
+    ("MAP_ROUTE_5_HOUSE", "npc", "Gift: Cleanse Tag",
+     None, 3, 5, "Talk to the elderly woman in the Route 5 house south of Cerulean City to receive a Cleanse Tag."),
+    ("MAP_ROUTE_5_UNDERGROUND_PATH", "tm", "Gift: TM64 Explosion (for a RageCandyBar)",
+     None, 7, 27, "Bring a RageCandyBar (bought in Mahogany Town for ₽300) to the man inside the Route 5–6 Underground Path to trade it for TM64 Explosion."),
+    ("MAP_ROUTE_10_POWER_PLANT_BROKEN", "tm", "Gift: TM57 Charge Beam (restore Machine Part)",
+     None, 13, 8, "Return the stolen Machine Part (hidden in the Cerulean Gym pool) to the Power Plant Manager to restore power to Kanto and receive TM57 Charge Beam."),
+    ("MAP_ROUTE_14", "npc", "Gift: Lucky Punch (show a Chansey)",
+     None, 1348, 387, "Show a Chansey in your party to the woman on Route 14 to receive a Lucky Punch."),
+    ("MAP_ROUTE_2_HOUSE", "npc", "Gift: Nugget",
+     None, 5, 5, "Talk to the man in the secluded Route 2 house (reached via Cut from Pewter/Diglett's Cave) to receive a Nugget."),
+    ("MAP_ROUTE_2_SOUTHEAST_GATEHOUSE", "npc", "Gift: Sacred Ash (Oak's Aide)",
+     None, 6, 7, "Talk to Professor Oak's Aide in the Route 2 gatehouse east of Diglett's Cave to receive a Sacred Ash."),
+    ("MAP_ROUTE_27_HOUSE", "tm", "Gift: TM37 Sandstorm (high friendship)",
+     None, 5, 5, "Show a lead Pokémon with high friendship to the old woman in the Route 27 house to receive TM37 Sandstorm."),
+    ("MAP_ROUTE_28_HOUSE", "tm", "Gift: TM47 Steel Wing",
+     None, 5, 5, "Cut the bush on Route 28 (west of Indigo Plateau, requires 16 badges) to find the celebrity's cabin and receive TM47 Steel Wing."),
+    ("MAP_VIRIDIAN", "tm", "Gift: TM85 Dream Eater",
+     None, 1008, 264, "Surf or Cut past the western pond in Viridian City and talk to the sleepy man to receive TM85 Dream Eater."),
+    ("MAP_CELADON_CONDOMINIUMS_3F", "npc", "Gift: GB Sounds (after 16 Badges)",
+     None, 14, 6, "Once you hold all 16 Gym Badges, speak to the Sound Designer in Game Freak HQ (Celadon Condominiums 3F) to receive GB Sounds (switches music to classic Game Boy chiptunes)."),
+    ("MAP_CELADON_CONDOMINIUMS_ROOF_ROOM", "npc", "Gift: Spell Tag (at night)",
+     None, 6, 6, "Visit the Celadon Condominiums rooftop room at night (8 PM – 4 AM) and listen to the man's ghost story to receive a Spell Tag."),
+    ("MAP_MOUNT_MOON_SQUARE_CLEFAIRY_EVENT", "npc", "Monday Night Clefairy Dance (Moon Stone)",
+     None, 11, 12, "Visit Mt. Moon Square on Monday nights (8 PM – 4 AM) to watch the Clefairy dance; use Rock Smash on the boulder they leave behind for a free Moon Stone every week."),
+    ("MAP_MAHOGANY", "npc", "RageCandyBar Salesman (₽300)",
+     None, 540, 175, "Sells RageCandyBar for ₽300 (heals status conditions; after beating Team Rocket, trade one in Kanto's Route 5 Underground Path for TM64 Explosion)."),
+    # Week Siblings (give type-boosting held items on first meeting, then daily Ribbons once all 7 are met!)
+    ("MAP_ROUTE_40", "npc", "Monica of Monday: Gift Sharp Beak (+ Alert Ribbon)",
+     None, 238, 273, "Appears on Mondays only on Route 40. Gives a Sharp Beak on your first meeting, and awards the Alert Ribbon after you have met all 7 Week Siblings."),
+    ("MAP_ROUTE_29", "npc", "Tuscany of Tuesday: Gift TwistedSpoon (+ Shock Ribbon)",
+     None, 629, 405, "Appears on Tuesdays only on Route 29 (after earning the Zephyr Badge). Gives a TwistedSpoon on your first meeting, and awards the Shock Ribbon after meeting all 7 siblings."),
+    ("MAP_LAKE_OF_RAGE", "npc", "Wesley of Wednesday: Gift Black Belt (+ Downcast Ribbon)",
+     None, 495, 48, "Appears on Wednesdays only on the northwest shore of the Lake of Rage. Gives a Black Belt on your first meeting, and awards the Downcast Ribbon after meeting all 7 siblings."),
+    ("MAP_ROUTE_36", "npc", "Arthur of Thursday: Gift Hard Stone (+ Careless Ribbon)",
+     None, 431, 244, "Appears on Thursdays only on Route 36. Gives a Hard Stone on your first meeting, and awards the Careless Ribbon after meeting all 7 siblings."),
+    ("MAP_ROUTE_32", "npc", "Frieda of Friday: Gift Poison Barb (+ Relax Ribbon)",
+     None, 471, 409, "Appears on Fridays only behind the Route 32 Pokémon Center. Gives a Poison Barb on your first meeting, and awards the Relax Ribbon after meeting all 7 siblings."),
+    ("MAP_BLACKTHORN", "npc", "Santos of Saturday: Gift Soft Sand (+ Snooze Ribbon)",
+     None, 661, 155, "Appears on Saturdays only on the western ledge of Blackthorn City. Gives Soft Sand on your first meeting, and awards the Snooze Ribbon after meeting all 7 siblings."),
+    ("MAP_ROUTE_37", "npc", "Sunny of Sunday: Gift Magnet (+ Smile Ribbon)",
+     None, 404, 200, "Appears on Sundays only near the Apricorn trees on Route 37. Gives a Magnet on your first meeting, and awards the Smile Ribbon after meeting all 7 siblings."),
+]
+
+# Important People / Service NPCs / Tutors / Trades / Special Exchanges in HGSS.
+# Each entry: dict(map, tx, tz, title, sub, details, [trade_id], [trade_extra], [tutor_key], [tutor_moves], [shop], [availableFrom])
+HGSS_IMPORTANT_NPCS = [
+    # --- All 10 In-Game Trades (auto-enriched with ROM tradelist.narc stats/items/natures!) ---
+    {"map": "MAP_VIOLET_BELLSPROUT_ONYX_TRADE_HOUSE", "tx": 8, "tz": 6, "trade_id": 0,
+     "details": "Rudy trades his Onix (\"Rocky\", holding Persim Berry) for your Bellsprout. Great early counter for Falkner and Bugsy!"},
+    {"map": "MAP_GOLDENROD_DEPARTMENT_STORE_5F", "tx": 2, "tz": 6, "trade_id": 1,
+     "details": "Jose trades his Machop (\"Muscle\", holding a Macho Brace) for your Drowzee. Huge help against Whitney's Miltank!"},
+    {"map": "MAP_OLIVINE_NORTH_HOUSE", "tx": 5, "tz": 5, "trade_id": 2,
+     "details": "Richard trades his Voltorb (\"Billy\", holding Cheri Berry) for your Krabby."},
+    {"map": "MAP_BLACKTHORN_EAST_HOUSE", "tx": 5, "tz": 5, "trade_id": 3,
+     "trade_extra": {"giveNote": "Female only"},
+     "details": "Ayana trades her Dodrio (\"Doris\", holding Smoke Ball) for a female Dragonair."},
+    {"map": "MAP_OLIVINE_GYM", "tx": 7, "tz": 5, "trade_id": 5, "availableFrom": "hp01",
+     "trade_extra": {"give": "Any Pokémon"},
+     "details": "Post-game: after getting Jasmine's Pokégear number (Olivine Café 1–2 PM) and rematching her at the Fighting Dojo, visit her in Olivine Gym — she will trade her Steelix (\"Rusty\", holding Soothe Bell) for any Pokémon!"},
+    {"map": "MAP_ROUTE_10_POWER_PLANT_REPAIRED", "tx": 6, "tz": 4, "trade_id": 8, "availableFrom": "hp01",
+     "details": "The Power Plant engineer trades his Magneton (\"Maggie\", holding Metal Coat) for your Dugtrio."},
+    {"map": "MAP_ROUTE_10_POWER_PLANT_BROKEN", "tx": 6, "tz": 4, "trade_id": 8, "availableFrom": "hp01",
+     "details": "The Power Plant engineer trades his Magneton (\"Maggie\", holding Metal Coat) for your Dugtrio."},
+    {"map": "MAP_PEWTER", "tx": 1049, "tz": 106, "trade_id": 9, "availableFrom": "hp01",
+     "title_prefix": "Inside Pewter Poké Center: ",
+     "details": "Inside the Pewter City Pokémon Center: the man trades his Xatu (\"Paul\", holding Wacan Berry) for your Haunter."},
+    {"map": "MAP_SAFFRON_MAGNET_TRAIN_STATION_1F", "tx": 19, "tz": 10, "trade_id": 10, "availableFrom": "hp01",
+     "trade_extra": {"note": "Foreign (French) Pikachu · 31 Speed IV"},
+     "details": "Post-game: after getting Lt. Surge's phone number outside the Power Plant (with a Pikachu in your lead) and rematching him, bring a Viridian Forest Pikachu to Saffron Station to trade for his foreign Pikachu (\"Volty\", holding Yellow Shard, 31 Speed IV)."},
+    {"map": "MAP_DIGLETT_CAVE", "tx": 36, "tz": 4, "trade_id": 11, "availableFrom": "hp01",
+     "trade_extra": {"note": "31 Attack IV · 0 Speed IV"},
+     "details": "Post-game: after getting Brock's phone number in Diglett's Cave (Sat 5–8 PM) and rematching him, return here to trade a Bonsly for his Rhyhorn (\"Hornlette\", holding Passho Berry, 31 Attack IV)."},
+    {"map": "MAP_SAFFRON_SILPH_CO_HQ", "tx": 14, "tz": 9, "trade_id": 12, "availableFrom": "hp14",
+     "trade_extra": {"note": "High IVs · holds Dawn Stone"},
+     "details": "Post-Red: after receiving your Hoenn starter from Steven in Silph Co. HQ and visiting Pewter Museum, return here to trade a Forretress for Steven's Beldum (\"Iron\", holding a Dawn Stone)."},
+
+    # --- Blackthorn Move Tutor House (4 individual NPCs!) ---
+    {"map": "MAP_BLACKTHORN_MOVE_TUTOR_HOUSE", "tx": 1, "tz": 4, "sub": "Service NPC",
+     "title": "Move Deleter",
+     "details": "Makes any Pokémon forget a move for free, including HM moves like Cut, Whirlpool, or Rock Smash."},
+    {"map": "MAP_BLACKTHORN_MOVE_TUTOR_HOUSE", "tx": 3, "tz": 4, "sub": "Move Tutor",
+     "title": "Move Relearner (Heart Scale)",
+     "details": "Re-teaches any move a Pokémon could have learned at an earlier level (or missed prior to evolution) in exchange for 1 Heart Scale."},
+    {"map": "MAP_BLACKTHORN_MOVE_TUTOR_HOUSE", "tx": 5, "tz": 5, "sub": "Move Tutor",
+     "title": "Move Tutor: Draco Meteor",
+     "tutor_moves": [{"move": "Draco Meteor", "cost": "Max Friendship (Dragon)"}],
+     "details": "Teaches Draco Meteor for free to any Dragon-type Pokémon with maximum friendship."},
+    {"map": "MAP_BLACKTHORN_MOVE_TUTOR_HOUSE", "tx": 8, "tz": 5, "sub": "Move Tutor",
+     "title": "Ultimate Starter Move Tutor",
+     "tutor_moves": [
+         {"move": "Frenzy Plant", "cost": "Grass Starters"},
+         {"move": "Blast Burn", "cost": "Fire Starters"},
+         {"move": "Hydro Cannon", "cost": "Water Starters"},
+     ],
+     "details": "Teaches Frenzy Plant, Blast Burn, or Hydro Cannon to any fully evolved Grass/Fire/Water starter with maximum friendship."},
+
+    # --- Battle Frontier Move Tutors (3 tutors in Frontier Access Move Tutor House!) ---
+    {"map": "MAP_FRONTIER_ACCESS_MOVE_TUTOR_HOUSE", "tx": 5, "tz": 5, "sub": "Move Tutor",
+     "title": "Battle Frontier Move Tutor (Elemental Punches & More)",
+     "tutor_key": "MOVE_TUTOR_NPC_FRONTIER_TOP_LEFT",
+     "details": "Teaches 14 Tutor moves in exchange for Battle Points (BP), including Fire Punch, Ice Punch, ThunderPunch, Zen Headbutt, Trick, Knock Off, Sucker Punch, and Icy Wind."},
+    {"map": "MAP_FRONTIER_ACCESS_MOVE_TUTOR_HOUSE", "tx": 8, "tz": 5, "sub": "Move Tutor",
+     "title": "Battle Frontier Move Tutor (Power Moves)",
+     "tutor_key": "MOVE_TUTOR_NPC_FRONTIER_TOP_RIGHT",
+     "details": "Teaches 21 Tutor moves in exchange for Battle Points (BP), including Outrage, Superpower, Earth Power, Heat Wave, Iron Head, Aqua Tail, Seed Bomb, Gunk Shot, and Bounce."},
+    {"map": "MAP_FRONTIER_ACCESS_MOVE_TUTOR_HOUSE", "tx": 8, "tz": 6, "sub": "Move Tutor",
+     "title": "Battle Frontier Move Tutor (Utility & Support)",
+     "tutor_key": "MOVE_TUTOR_NPC_FRONTIER_BOTTOM_RIGHT",
+     "details": "Teaches 16 Tutor moves in exchange for Battle Points (BP), including Pain Split, Heal Bell, Synthesis, Low Kick, Bug Bite, Super Fang, Gravity, Tailwind, and Magic Coat."},
+
+    # --- Core Service NPCs ---
+    {"map": "MAP_AZALEA_KURT_HOUSE", "tx": 4, "tz": 4, "sub": "Service NPC",
+     "title": "Kurt (Apricorn Poké Ball Maker)",
+     "details": "After clearing Slowpoke Well, bring Apricorns to Kurt to craft custom Poké Balls (ready the next day): Red → Level Ball, Blue → Lure Ball, Yellow → Moon Ball, Green → Friend Ball, Pink → Love Ball, White → Fast Ball, Black → Heavy Ball."},
+    {"map": "MAP_ROUTE_34_DAYCARE", "tx": 3, "tz": 5, "sub": "Service NPC",
+     "title": "Pokémon Day-Care (Lady)",
+     "details": "Leave up to 2 Pokémon to gain 1 Exp. per step (₽100 + ₽100 per level gained) and breed Pokémon Eggs."},
+    {"map": "MAP_ROUTE_34", "tx": 365, "tz": 410, "sub": "Service NPC",
+     "title": "Pokémon Day-Care (Man — Eggs)",
+     "details": "Checks compatibility of your two Pokémon in the Day-Care and hands over Eggs when they appear."},
+    {"map": "MAP_GOLDENROD_NAME_RATER_HOUSE", "tx": 5, "tz": 3, "sub": "Service NPC",
+     "title": "Name Rater (Johto)",
+     "details": "Rates and renames any Pokémon caught by you (original trainer)."},
+    {"map": "MAP_LAVENDER_NAME_RATER", "tx": 5, "tz": 3, "sub": "Service NPC",
+     "title": "Name Rater (Kanto)",
+     "details": "Rates and renames any Pokémon caught by you (original trainer)."},
+    {"map": "MAP_GOLDENROD_FRIENDSHIP_CHECKER_HOUSE", "tx": 5, "tz": 5, "sub": "Service NPC",
+     "title": "Friendship Rater",
+     "details": "Evaluates how friendly your lead Pokémon is (useful for friendship evolutions like Golbat, Togepi, Eevee, Chansey, and for TM27 Return)."},
+    {"map": "MAP_BLACKTHORN_EAST_HOUSE", "tx": 8, "tz": 5, "sub": "Service NPC",
+     "title": "Effort Ribbon Woman",
+     "details": "Awards the Effort Ribbon to your lead Pokémon once it has maxed out all 510 EVs."},
+    {"map": "MAP_PEWTER_MUSEUM_OF_SCIENCE", "tx": 26, "tz": 9, "sub": "Service NPC",
+     "title": "Fossil Reviver (Pewter Museum)",
+     "details": "Revives Fossils (found via Rock Smash in Ruins of Alph & Cliff Cave) into Lv. 20 Pokémon: Helix (Omanyte), Dome (Kabuto), Old Amber (Aerodactyl), Root (Lileep), Claw (Anorith), Skull (Cranidos), Armor (Shieldon)."},
+    {"map": "MAP_BATTLE_TOWER", "tx": 2, "tz": 14, "sub": "Service NPC",
+     "title": "IV Stat Judge",
+     "details": "Evaluates a Pokémon's total IV potential and tells you its highest individual IV stat (and whether it is a perfect 31)."},
+    {"map": "MAP_CELADON_PRIZE_CORNER", "tx": 6, "tz": 6, "sub": "Service NPC",
+     "title": "Hidden Power Type Checker",
+     "details": "Tells you the exact elemental type that Hidden Power will have for any Pokémon in your party."},
+    {"map": "MAP_PALLET_TOWN_BLUES_HOUSE_1F", "tx": 6, "tz": 6, "sub": "Service NPC",
+     "title": "Daisy's Grooming (3–4 PM Daily)",
+     "details": "Visit between 3:00 PM and 4:00 PM daily for a free Pokémon grooming that boosts Friendship & Beauty. After 5 groomings, show a max-friendship Pokémon to get Blue's Pokégear number for rematches!"},
+    {"map": "MAP_GOLDENROD_TUNNEL_B1F", "tx": 10, "tz": 17, "sub": "Poké Mart",
+     "title": "Underground Bargain Shop (Monday Mornings)",
+     "shop_preset": "bargain",
+     "details": "Open Mondays 4:00 AM – 10:00 AM only. Sells valuable treasure items at a discount (1 each per week) — buy low and resell at any Poké Mart for profit!"},
+    {"map": "MAP_GOLDENROD_TUNNEL_B1F", "tx": 10, "tz": 21, "sub": "Service NPC",
+     "title": "Older Haircut Brother (Tue/Thu/Sat — ₽500)",
+     "details": "Gives one Pokémon a haircut per day for ₽500 (available Tuesday, Thursday & Saturday). Greatly increases Friendship!"},
+    {"map": "MAP_GOLDENROD_TUNNEL_B1F", "tx": 10, "tz": 22, "sub": "Service NPC",
+     "title": "Younger Haircut Brother (Sun/Wed/Fri — ₽300)",
+     "details": "Gives one Pokémon a haircut per day for ₽300 (available Sunday, Wednesday & Friday). Increases Friendship (variable boost)."},
+    {"map": "MAP_GOLDENROD_RADIO_TOWER_1F", "tx": 13, "tz": 12, "sub": "Service NPC",
+     "title": "Radio Card Quiz",
+     "details": "Answer all 5 questions correctly to unlock the Radio Card for your Pokégear (Answers: Yes, Yes, No, Yes, No)."},
+    {"map": "MAP_GOLDENROD_RADIO_TOWER_1F", "tx": 5, "tz": 12, "sub": "Service NPC",
+     "title": "Pokémon ID Lottery Corner",
+     "details": "Daily lottery matching your Pokémon's Trainer ID numbers: 1 digit = Backdrop, 2 = PP Up, 3 = Exp. Share, 4 = Max Revive, 5 = Master Ball!"},
+    {"map": "MAP_GOLDENROD_RADIO_TOWER_2F", "tx": 24, "tz": 11, "sub": "Service NPC",
+     "title": "Buena's Password",
+     "details": "Gives you the Blue Card. Listen to Buena's Password on the Radio (2 AM, 5 AM, 8 AM, 11 AM, 2 PM, 5 PM, 8 PM, 11 PM) and tell her the password for points to redeem Rare Candies, Nuggets, Vitamins, and Full Restores (30 pts gets Buena's phone number)."},
+    {"map": "MAP_GOLDENROD_DEPARTMENT_STORE_6F", "tx": 23, "tz": 7, "sub": "Service NPC",
+     "title": "Daily Draw Lottery (₽300/day)",
+     "details": "Once per day for ₽300: 1st prize is a rare TM (Sun: TM02 Dragon Claw, Mon: TM65 Shadow Claw, Tue: TM91 Flash Cannon, Wed: TM57 Charge Beam, Thu: TM60 Drain Punch, Fri: TM42 Facade, Sat: TM62 Silver Wind); 2nd prize = Specialty Poké Ball; 3rd prize = Berry."},
+    {"map": "MAP_GOLDENROD_DEPARTMENT_STORE_6F", "tx": 10, "tz": 4, "sub": "Poké Mart",
+     "title": "Rooftop Vending Machines",
+     "shop_preset": "vending",
+     "details": "Buy cheap healing drinks: Fresh Water (₽200, 50 HP), Soda Pop (₽300, 60 HP), and Lemonade (₽350, 80 HP) — much better value than Super/Hyper Potions!"},
+    {"map": "MAP_CELADON_DEPARTMENT_STORE_ROOF", "tx": 16, "tz": 4, "sub": "Poké Mart",
+     "title": "Celadon Rooftop Vending Machines",
+     "shop_preset": "vending",
+     "details": "Buy cheap healing drinks: Fresh Water (₽200), Soda Pop (₽300), and Lemonade (₽350)."},
+    {"map": "MAP_ROUTE_39_MOOMOO_FARM_STABLE", "tx": 7, "tz": 5, "sub": "Service NPC",
+     "title": "Sick Miltank (Feed 7 Oran Berries → Seal Case & Moomoo Milk)",
+     "details": "Feed the sick Miltank 7 Oran Berries to nurse it back to health! You'll receive the Seal Case (+ Seals) from the girls and unlock Moomoo Milk sales in the farmhouse next door."},
+    {"map": "MAP_ROUTE_39_MOOMOO_FARM_HOUSE", "tx": 6, "tz": 4, "sub": "Poké Mart",
+     "title": "Moomoo Milk Shop (₽500 each / ₽6,000 dozen)",
+     "shop_preset": "moomoo",
+     "details": "After curing Miltank in the barn next door, buy Moomoo Milk for ₽500 (restores 100 HP — half the price of Hyper Potions!)."},
+    {"map": "MAP_VIOLET", "tx": 500, "tz": 272, "sub": "Service NPC",
+     "title": "Shard-for-Berry Juggler (Violet City)",
+     "details": "Trades Shards (found via Rock Smash) for 3 Berries each: Red Shard → Cheri/Pecha/Leppa; Blue → Oran/Chesto/Wiki; Yellow → Aspear/Sitrus/Iapapa; Green → Rawst/Lum/Aguav."},
+    {"map": "MAP_FUCHSIA", "tx": 1220, "tz": 411, "sub": "Service NPC",
+     "title": "Shard-for-Berry Juggler (EV-Reducing Berries)",
+     "details": "Trades Shards for 3 Berries each including EV-reducing Berries: Red Shard → Persim/Razz/Pomeg; Blue → Bluk/Kelpsy/Cornn; Yellow → Pinap/Grepa/Nomel; Green → Wepear/Hondew/Durin."},
+    {"map": "MAP_VIOLET", "tx": 498, "tz": 271, "sub": "Service NPC",
+     "title": "Inside Violet Poké Center: Primo (Secret Eggs & Wallpapers)",
+     "details": "Talk to Primo next to the PC inside the Violet City Pokémon Center and enter your Trainer-ID-specific secret phrases to receive a Mareep Egg, Wooper Egg, Slugma Egg, and exclusive PC Box Wallpapers!"},
+    {"map": "MAP_ROUTE_26_NORTH_HOUSE", "tx": 5, "tz": 5, "sub": "Healer",
+     "title": "Route 26 Rest House (Free Healer)",
+     "details": "Heals your entire party to full HP & PP for free right before entering Victory Road!"},
+    {"map": "MAP_SS_AQUA_1F_SOUTHEAST_ROOMS", "tx": 4, "tz": 6, "sub": "Healer",
+     "title": "Your Cabin Bed (Free Healer on S.S. Aqua)",
+     "details": "Rest in your cabin bed aboard the S.S. Aqua to heal your party for free (and advance to port once the story event is done)."},
+    {"map": "MAP_LAVENDER_RADIO_STATION", "tx": 9, "tz": 3, "sub": "Service NPC",
+     "title": "Radio Director: Gift EXPN Card (Poké Flute Radio)",
+     "details": "After restoring the Kanto Power Plant, talk to the Director in Lavender Radio Tower to receive the EXPN Card — tune to the Poké Flute channel to wake Snorlax on Route 11!"},
+    {"map": "MAP_ROUTE_25_SEA_COTTAGE", "tx": 7, "tz": 7, "sub": "Service NPC",
+     "title": "Bill's Grandpa (Evolution Stone Gifts)",
+     "details": "Show him the Pokémon he describes in order to earn 5 rare stones: Lickitung → Everstone; Oddish → Leaf Stone; Staryu (SS) / Marill (HG) → Water Stone; Growlithe (HG) / Vulpix (SS) → Fire Stone; Pichu → Thunderstone."},
+    {"map": "MAP_ROUTE_35_NATIONAL_PARK_POKEATHALON_GATEHOUSE", "tx": 21, "tz": 4, "sub": "Service NPC",
+     "title": "Bug-Catching Contest (Tue / Thu / Sat)",
+     "details": "Enter every Tuesday, Thursday & Saturday to catch rare Bug Pokémon (Scyther, Pinsir; Nincada, Combee, Kricketot, Wurmple, etc. post-National Dex). 1st prize: Sun Stone (or any Evolution Stone post-National Dex)!"},
+    {"map": "MAP_SAFFRON_SILPH_CO_ROTOM_ROOM", "tx": 8, "tz": 6, "sub": "Service NPC",
+     "title": "Rotom's Secret Appliance Room",
+     "details": "Bring a Rotom into the Silph Co. elevator to unlock this secret room and switch Rotom between Heat, Wash, Frost, Fan, and Mow forms!"},
+    {"map": "MAP_POKEATHLON_DOME_INTERIOR_1F", "tx": 36, "tz": 8, "sub": "Poké Mart",
+     "title": "Pokéathlon Athlete Shop (Daily Evolution Stones & Items)",
+     "details": "Spend Athlete Points on daily rotating prizes — the easiest source of Evolution Stones (Fire, Water, Thunder, Leaf, Sun, Moon, Shiny, Dusk, Dawn), Heart Scales, Metal Coat, King's Rock, Dragon Scale, Rare Candy, and PP Up!"},
+    {"map": "MAP_BATTLE_FRONTIER", "tx": 45, "tz": 37, "sub": "Service NPC",
+     "title": "Battle Frontier Scratch-Off Card Tent",
+     "details": "Spend 1 BP for 3 Scratch-Off Cards to win rare Berries (including EV-reducing Berries), Lava Cookies, Ultra Balls, and Nuggets."},
+    # Game Corner Prize Exchanges & Battle Frontier BP Shops (populated with real item/Pokémon tables in main!)
+    {"map": "MAP_GOLDENROD_GAME_CORNER", "tx": 13, "tz": 5, "sub": "Prize Exchange",
+     "title": "Goldenrod Game Corner Prize Counter (Voltorb Flip)",
+     "shop_preset": "goldenrod_gc",
+     "details": "Play Voltorb Flip to earn Coins and exchange them for Pokémon (Abra, Ekans/Sandshrew, Dratini), top TMs (Flamethrower, Ice Beam, Thunderbolt, Swords Dance, Substitute, Rest), and held items!"},
+    {"map": "MAP_CELADON_PRIZE_CORNER", "tx": 7, "tz": 3, "sub": "Prize Exchange",
+     "title": "Celadon Game Corner Prize Corner (Voltorb Flip)",
+     "shop_preset": "celadon_gc",
+     "details": "Exchange Voltorb Flip Coins for rare Pokémon (Mr. Mime, Eevee, Porygon), TMs (Psychic, Hidden Power, Double Team, Gyro Ball, Giga Impact, Endure), and held items!"},
+    {"map": "MAP_BATTLE_FRONTIER", "tx": 45, "tz": 43, "sub": "Prize Exchange",
+     "title": "Battle Frontier BP Shop (Power Items, Held Items & Vitamins)",
+     "shop_preset": "bf_items",
+     "details": "Exchange Battle Points (BP) for Vitamins, EV-training Power Items, Rare Candies, Choice Band/Scarf, Focus Sash, Toxic/Flame Orb, Muscle Band, Razor Claw, and Razor Fang."},
+    {"map": "MAP_BATTLE_FRONTIER", "tx": 52, "tz": 43, "sub": "Prize Exchange",
+     "title": "Battle Frontier BP Shop (Competitive TMs)",
+     "shop_preset": "bf_tms",
+     "details": "Exchange Battle Points (BP) for 16 competitive TMs including Earthquake, Stone Edge, Shadow Ball, Energy Ball, Sludge Bomb, Dragon Pulse, U-turn, X-Scissor, Thunder Wave, Will-O-Wisp, Calm Mind, and Bulk Up."},
 ]
 
 # Standard HGSS Gym Leaders -> Fighting Dojo Rematch trainer constants
@@ -1114,7 +1444,7 @@ def main():
     # 3. Parse script events & encounters for every map to decide which indoor maps are meaningful
     scr_info = {}
     enc_by_map = {}
-    curated_maps = {c[0] for c in CURATED_MARKERS}
+    curated_maps = {c[0] for c in CURATED_MARKERS} | {n["map"] for n in HGSS_IMPORTANT_NPCS}
     for cname, h in headers.items():
         if EXCLUDE_MAP_RE.match(cname):
             continue
@@ -1127,11 +1457,13 @@ def main():
     KEEP_SPECIAL_RE = re.compile(
         r"GYM|LAB|TOWER|CAVE|WELL|FOREST|PARK|RUINS|LIGHTHOUSE|WHIRL|MORTAR|ICE_PATH|DRAGONS_DEN|"
         r"HIDEOUT|UNDERGROUND|VICTORY_ROAD|INDIGO|POKEMON_LEAGUE|MOUNT_SILVER|TOHJO|POWER_PLANT|"
-        r"SILPH_CO|SEAFOAM|ROCK_TUNNEL|DIGLETT|MT_MOON|DEPT_STORE|GAME_CORNER|DANCE_THEATER|"
-        r"PLAYERS_HOUSE|KURTS_HOUSE|DAY_CARE|BILLS_HOUSE|BIKE_SHOP|FLOWER_SHOP|MOVE_DELETER|"
-        r"SHRINE|SS_AQUA|FIGHTING_DOJO|COPYCAT|MR_POKEMONS|DOWSING|FISHERMANS_HOUSE|SUPER_ROD_HOUSE|"
-        r"SAFARI_ZONE_ENTRANCE|FRONTIER_ACCESS|MAGNET_TRAIN|NATIONAL_PARK|LAKE_OF_RAGE|OLIVINE_NORTHWEST_HOUSE|"
-        r"ROUTE_12_FISHING_BROTHER_HOUSE|BLACKTHORN_MOVE_TUTOR_HOUSE|GOLDENROD_TUNNEL|RADIO_TOWER_OBSERVATION_DECK"
+        r"SILPH_CO|SEAFOAM|ROCK_TUNNEL|DIGLETT|MT_MOON|DEPT_STORE|DEPARTMENT_STORE|GAME_CORNER|PRIZE_CORNER|DANCE_THEATER|"
+        r"PLAYERS_HOUSE|KURT_HOUSE|CHARCOAL_KILN|DAY_?CARE|BILLS_HOUSE|BIKE_SHOP|FLOWER_SHOP|MOVE_DELETER|"
+        r"NAME_RATER|FRIENDSHIP_CHECKER|TRADE_HOUSE|BLUES_HOUSE_1F|MUSEUM_OF_SCIENCE|POKEMON_FAN_CLUB|MR_PSYCHIC|"
+        r"MOOMOO_FARM|SEA_COTTAGE|LAVENDER_RADIO_STATION|BATTLE_FRONTIER$|BATTLE_TOWER$|POKEATHLON_DOME_INTERIOR_1F|"
+        r"SHRINE|SS_AQUA|FIGHTING_DOJO|COPYCAT|MR_POKEMON|DOWSING|FISHERMANS_HOUSE|SUPER_ROD_HOUSE|"
+        r"SAFARI_ZONE_ENTRANCE|FRONTIER_ACCESS|MAGNET_TRAIN|NATIONAL_PARK|LAKE_OF_RAGE|OLIVINE_NORTH(?:WEST)?_HOUSE|"
+        r"BLACKTHORN_(?:EAST|MOVE_TUTOR)_HOUSE|ROUTE_12_FISHING_BROTHER_HOUSE|GOLDENROD_TUNNEL|RADIO_TOWER_OBSERVATION_DECK"
     )
 
     def map_has_content(cname):
@@ -1173,8 +1505,8 @@ def main():
         # Group multi-floor dungeons together by common name stem (e.g. MAP_BELL_TOWER_*, MAP_SPROUT_TOWER_*)
         stem = re.sub(r"_(B?\d+F|ROOF|EXTERIOR|ENTRANCE|HALL|LOBBY|SUMMIT|CHAMBER|ROOM|B\d+F_\w+|\d+F_\w+|SOUTH|NORTH|EAST|WEST|MIDDLE|UPPER|LOWER|TOP|BOTTOM)$", "", cname)
         # Keep Dept Store floors together, Pokémon League rooms together
-        if "DEPT_STORE" in cname:
-            stem = re.sub(r"_DEPT_STORE.*$", "_DEPT_STORE", cname)
+        if "DEPT_STORE" in cname or "DEPARTMENT_STORE" in cname:
+            stem = re.sub(r"_(?:DEPT|DEPARTMENT)_STORE.*$", "_DEPARTMENT_STORE", cname)
         elif "RADIO_TOWER" in cname:
             stem = "MAP_GOLDENROD_RADIO_TOWER"
         elif "POKEMON_LEAGUE" in cname:
@@ -1187,6 +1519,12 @@ def main():
             stem = "MAP_RUINS_OF_ALPH_INTERIOR"
         elif "SS_AQUA" in cname:
             stem = "MAP_SS_AQUA"
+        elif "BATTLE_FRONTIER" in cname or "FRONTIER_ACCESS" in cname or cname == "MAP_BATTLE_TOWER":
+            stem = "MAP_BATTLE_FRONTIER"
+        elif "CELADON_CONDOMINIUMS" in cname:
+            stem = "MAP_CELADON_CONDOMINIUMS"
+        elif "MOOMOO_FARM" in cname:
+            stem = "MAP_ROUTE_39_MOOMOO_FARM"
         akey = (layer, ow_c, stem)
         inset_groups[akey].append(cname)
         if akey not in group_anchor and dx is not None:
@@ -1873,11 +2211,23 @@ def main():
                 })
 
     # 7g. Curated static/gift/HM/tutor markers (exact global/local tile coords with BDHC elevation)
+    def find_obj_at(cname, tx, tz):
+        ev = events_by_map.get(cname, {})
+        for o in ev.get("objects", []):
+            if o["x"] == tx and o["z"] == tz and o.get("spriteId") not in ("SPRITE_STOP", "SPRITE_SIGNPOST"):
+                return o
+        # Nearby within 1 tile fallback (e.g. offset trade marker next to Gym Leader)
+        for o in ev.get("objects", []):
+            if abs(o["x"] - tx) <= 1 and abs(o["z"] - tz) <= 1 and o.get("spriteId") not in ("SPRITE_STOP", "SPRITE_SIGNPOST"):
+                return o
+        return None
+
     for ci, (cname, cat, title, species, tx, tz, details) in enumerate(CURATED_MARKERS):
         p = map_placement.get(cname)
         if not p:
             continue
-        pt = tile_to_px(cname, tx, tz)
+        near_obj = find_obj_at(cname, tx, tz)
+        pt = tile_to_px(cname, tx, tz, near_obj.get("y", 0) if near_obj else 0)
         if not pt:
             continue
         lid, px, py = pt
@@ -1890,6 +2240,10 @@ def main():
             "title": title, "map": headers[cname]["name"], "x": int(px), "y": int(py),
             "details": details,
         }
+        if near_obj and cat == "npc":
+            spr = sprite_to_mmodel_path(meta, near_obj.get("spriteId", ""))
+            if spr:
+                mk["sprite"] = spr
         if species:
             mk["species"] = species
             if "postgame after Red" in title:
@@ -1904,12 +2258,173 @@ def main():
             tm_m = re.search(r"(TM|HM)(\d\d)", title)
             if tm_m:
                 mk["icon"] = f"assets/sprites/items/{tm_m.group(1).lower()}{tm_m.group(2)}.png"
-        elif cat == "npc" and title.startswith("Gift: "):
+        elif cat == "npc" and (title.startswith("Gift: ") or ": Gift " in title):
             mk["giftNpc"] = True
-            gift_item = re.sub(r"\s*\([^)]*\)\s*$", "", title[len("Gift: "):]).strip()
+            gift_raw = title.split(": Gift ", 1)[1] if ": Gift " in title else title[len("Gift: "):]
+            gift_item = re.sub(r"\s*\([^)]*\)\s*$", "", gift_raw).strip()
             gift_slug = slug(gift_item)
             if gift_slug and (ROOT / "assets" / "sprites" / "items" / f"{gift_slug}.png").exists():
                 mk["icon"] = f"assets/sprites/items/{gift_slug}.png"
+        elif cat == "npc" and title == "Move Tutor: Headbutt":
+            mk["sub"] = "Move Tutor"
+            mk["tutorMoves"] = [{"move": "Headbutt", "cost": "Free"}]
+        add_marker(mk)
+
+    # 7g2. Important People: In-Game Trades, Move Tutors, Services & Prize Exchanges
+    def _prize_item(item_const, price_text, extra_tag=""):
+        iid = meta["item_by_const"].get(item_const, 0)
+        if not iid or iid >= len(meta["item_names"]):
+            return None
+        nm = meta["item_names"][iid]
+        if nm in meta["tm_moves"]:
+            disp = f"{nm} ({meta['tm_moves'][nm]}){extra_tag}"
+            ico = f"assets/sprites/items/{nm.lower()}.png"
+        else:
+            disp = f"{nm}{extra_tag}"
+            ico = f"assets/sprites/items/{slug(nm)}.png"
+        return {"name": disp, "priceText": price_text, "icon": ico}
+
+    def _prize_mon(species_nm, price_text, extra_tag=""):
+        sid = next((k for k, v in meta["sp_by_id"].items() if v == species_nm), None)
+        ico = f"assets/sprites/pokemon/icons/{sid}.png" if sid else ""
+        return {"name": f"{species_nm} (Lv. 15){extra_tag}", "priceText": price_text, "icon": ico, "species": species_nm}
+
+    HGSS_SHOP_PRESETS = {
+        "vending": make_shop_items(meta, [
+            (meta["item_by_const"]["ITEM_FRESH_WATER"], ""),
+            (meta["item_by_const"]["ITEM_SODA_POP"], ""),
+            (meta["item_by_const"]["ITEM_LEMONADE"], ""),
+        ]),
+        "moomoo": make_shop_items(meta, [
+            (meta["item_by_const"]["ITEM_MOOMOO_MILK"], ""),
+        ]),
+        "bargain": [x for x in [
+            _prize_item("ITEM_NUGGET", "₽4,500"),
+            _prize_item("ITEM_PEARL", "₽650"),
+            _prize_item("ITEM_BIG_PEARL", "₽3,500"),
+            _prize_item("ITEM_STARDUST", "₽900"),
+            _prize_item("ITEM_STAR_PIECE", "₽4,600"),
+        ] if x],
+        "goldenrod_gc": [x for x in [
+            _prize_mon("Abra", "200 Coins"),
+            _prize_mon("Ekans", "700 Coins", " · SoulSilver"),
+            _prize_mon("Sandshrew", "700 Coins", " · HeartGold"),
+            _prize_mon("Dratini", "2,100 Coins"),
+            _prize_item("ITEM_SILK_SCARF", "1,000 Coins"),
+            _prize_item("ITEM_WIDE_LENS", "1,000 Coins"),
+            _prize_item("ITEM_ZOOM_LENS", "1,000 Coins"),
+            _prize_item("ITEM_METRONOME", "1,000 Coins"),
+            _prize_item("ITEM_TM90", "2,000 Coins"),
+            _prize_item("ITEM_TM75", "4,000 Coins"),
+            _prize_item("ITEM_TM44", "6,000 Coins"),
+            _prize_item("ITEM_TM35", "10,000 Coins"),
+            _prize_item("ITEM_TM13", "10,000 Coins"),
+            _prize_item("ITEM_TM24", "10,000 Coins"),
+        ] if x],
+        "celadon_gc": [x for x in [
+            _prize_mon("Mr. Mime", "3,333 Coins"),
+            _prize_mon("Eevee", "6,666 Coins"),
+            _prize_mon("Porygon", "9,999 Coins"),
+            _prize_item("ITEM_SILK_SCARF", "1,000 Coins"),
+            _prize_item("ITEM_WIDE_LENS", "1,000 Coins"),
+            _prize_item("ITEM_ZOOM_LENS", "1,000 Coins"),
+            _prize_item("ITEM_METRONOME", "1,000 Coins"),
+            _prize_item("ITEM_TM58", "2,000 Coins"),
+            _prize_item("ITEM_TM32", "4,000 Coins"),
+            _prize_item("ITEM_TM10", "6,000 Coins"),
+            _prize_item("ITEM_TM29", "10,000 Coins"),
+            _prize_item("ITEM_TM74", "10,000 Coins"),
+            _prize_item("ITEM_TM68", "15,000 Coins"),
+        ] if x],
+        "bf_items": [x for x in [
+            _prize_item("ITEM_PROTEIN", "1 BP"), _prize_item("ITEM_CALCIUM", "1 BP"),
+            _prize_item("ITEM_IRON", "1 BP"), _prize_item("ITEM_ZINC", "1 BP"),
+            _prize_item("ITEM_CARBOS", "1 BP"), _prize_item("ITEM_HP_UP", "1 BP"),
+            _prize_item("ITEM_POWER_BRACER", "16 BP"), _prize_item("ITEM_POWER_BELT", "16 BP"),
+            _prize_item("ITEM_POWER_LENS", "16 BP"), _prize_item("ITEM_POWER_BAND", "16 BP"),
+            _prize_item("ITEM_POWER_ANKLET", "16 BP"), _prize_item("ITEM_POWER_WEIGHT", "16 BP"),
+            _prize_item("ITEM_TOXIC_ORB", "16 BP"), _prize_item("ITEM_FLAME_ORB", "16 BP"),
+            _prize_item("ITEM_WHITE_HERB", "32 BP"), _prize_item("ITEM_POWER_HERB", "32 BP"),
+            _prize_item("ITEM_RARE_CANDY", "48 BP"), _prize_item("ITEM_BRIGHTPOWDER", "48 BP"),
+            _prize_item("ITEM_FOCUS_BAND", "48 BP"), _prize_item("ITEM_FOCUS_SASH", "48 BP"),
+            _prize_item("ITEM_CHOICE_BAND", "48 BP"), _prize_item("ITEM_CHOICE_SCARF", "48 BP"),
+            _prize_item("ITEM_SCOPE_LENS", "48 BP"), _prize_item("ITEM_MUSCLE_BAND", "48 BP"),
+            _prize_item("ITEM_RAZOR_CLAW", "48 BP"), _prize_item("ITEM_RAZOR_FANG", "48 BP"),
+        ] if x],
+        "bf_tms": [x for x in [
+            _prize_item("ITEM_TM06", "32 BP"), _prize_item("ITEM_TM73", "32 BP"),
+            _prize_item("ITEM_TM61", "32 BP"), _prize_item("ITEM_TM45", "32 BP"),
+            _prize_item("ITEM_TM40", "40 BP"), _prize_item("ITEM_TM31", "40 BP"),
+            _prize_item("ITEM_TM89", "40 BP"), _prize_item("ITEM_TM08", "48 BP"),
+            _prize_item("ITEM_TM04", "48 BP"), _prize_item("ITEM_TM81", "64 BP"),
+            _prize_item("ITEM_TM30", "64 BP"), _prize_item("ITEM_TM53", "64 BP"),
+            _prize_item("ITEM_TM71", "80 BP"), _prize_item("ITEM_TM26", "80 BP"),
+            _prize_item("ITEM_TM36", "80 BP"), _prize_item("ITEM_TM59", "80 BP"),
+        ] if x],
+    }
+
+    for ni, spec in enumerate(HGSS_IMPORTANT_NPCS):
+        cname = spec["map"]
+        p = map_placement.get(cname)
+        if not p:
+            continue
+        tx, tz = spec["tx"], spec["tz"]
+        near_obj = find_obj_at(cname, tx, tz)
+        pt = tile_to_px(cname, tx, tz, near_obj.get("y", 0) if near_obj else 0)
+        if not pt:
+            continue
+        lid, px, py = pt
+        if not p["is_ow"]:
+            px = max(p["x"] + 16, min(p["x"] + p["w"] - 16, px))
+            py = max(p["y"] + 16, min(p["y"] + p["h"] - 16, py))
+        mk = {
+            "id": f"{cname}:npc_imp:{ni}",
+            "layer": lid,
+            "category": "npc",
+            "map": headers[cname]["name"],
+            "x": int(px),
+            "y": int(py),
+            "details": spec["details"],
+        }
+        if spec.get("sub"):
+            mk["sub"] = spec["sub"]
+        if spec.get("availableFrom"):
+            mk["availableFrom"] = spec["availableFrom"]
+        if near_obj:
+            spr = sprite_to_mmodel_path(meta, near_obj.get("spriteId", ""))
+            if spr:
+                mk["sprite"] = spr
+
+        # Trade NPC decoded directly from ROM tradelist.narc
+        if "trade_id" in spec:
+            tr_base = dict(meta["npc_trades"].get(spec["trade_id"], {}))
+            if spec.get("trade_extra"):
+                tr_base.update(spec["trade_extra"])
+            mk["sub"] = "In-Game Trade"
+            mk["trade"] = {
+                "give": tr_base.get("give", ""),
+                "receive": tr_base.get("receive", ""),
+                "nickname": tr_base.get("nickname", ""),
+                "item": tr_base.get("item", ""),
+                "nature": tr_base.get("nature", ""),
+                "ot": tr_base.get("ot", ""),
+                **({"giveNote": tr_base["giveNote"]} if tr_base.get("giveNote") else {}),
+                **({"note": tr_base["note"]} if tr_base.get("note") else {}),
+            }
+            pref = spec.get("title_prefix", "")
+            nick_str = f' ("{mk["trade"]["nickname"]}")' if mk["trade"]["nickname"] else ""
+            mk["title"] = f"{pref}Trade: {mk['trade']['give']} → {mk['trade']['receive']}{nick_str}"
+        else:
+            mk["title"] = spec["title"]
+
+        if spec.get("tutor_key"):
+            mk["tutorMoves"] = meta["move_tutors"].get(spec["tutor_key"], [])
+        elif spec.get("tutor_moves"):
+            mk["tutorMoves"] = spec["tutor_moves"]
+
+        if spec.get("shop_preset"):
+            mk["shop"] = HGSS_SHOP_PRESETS.get(spec["shop_preset"], [])
+
         add_marker(mk)
 
     # 7h. Entrances (warp markers from overworld -> inset, and cross-layer Johto <-> Kanto jumps!)

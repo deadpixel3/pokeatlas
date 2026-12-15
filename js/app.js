@@ -236,10 +236,21 @@
     // Markers
     for (const m of d.map.markers) {
       if (m.category === "location") continue;
-      const hay = PX.norm(m.title + " " + (m.party || []).map((x) => x.species).join(" ") + " " + (m.shop || []).map((s) => s.name).join(" "));
+      const trExtra = m.trades
+        ? m.trades.map((t) => `${t.give} ${t.receive} ${t.nickname || ""} ${t.item || ""}`).join(" ")
+        : m.trade
+        ? `${m.trade.give} ${m.trade.receive} ${m.trade.nickname || ""} ${m.trade.item || ""}`
+        : "";
+      const tutorExtra = (m.tutorMoves || []).map((t) => (typeof t === "string" ? t : t.move)).join(" ");
+      const hay = PX.norm(
+        m.title + " " + (m.sub || "") + " " + trExtra + " " + tutorExtra + " " +
+        (m.party || []).map((x) => x.species).join(" ") + " " +
+        (m.shop || []).map((s) => s.name).join(" ")
+      );
       if (!hay.includes(nq)) continue;
       const c = PX.CATEGORIES[m.category] || {};
-      res.push({ kind: "marker", score: PX.norm(m.title).startsWith(nq) ? 1 : 2, html: `<span class="sr-emoji">${c.icon || "•"}</span><span class="sr-title">${esc(m.title)}</span><span class="sr-sub">${esc(m.map || "")}${PX.isFound(m.id) ? " · ✓" : ""}</span>`, go: () => PX.go(`map?m=${encodeURIComponent(m.id)}`) });
+      const icon = m.trade ? "⇄" : c.icon || "•";
+      res.push({ kind: "marker", score: PX.norm(m.title).startsWith(nq) ? 1 : 2, html: `<span class="sr-emoji">${icon}</span><span class="sr-title">${esc(m.title)}</span><span class="sr-sub">${esc(m.map || "")}${PX.isFound(m.id) ? " · ✓" : ""}</span>`, go: () => PX.go(`map?m=${encodeURIComponent(m.id)}`) });
     }
     res.sort((a, b) => a.score - b.score);
     const top = res.slice(0, 40);

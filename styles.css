@@ -161,13 +161,14 @@ body[data-view]:not([data-view="map"]) .map-only { display: none; }
 }
 .mk img { max-width: 26px; max-height: 26px; pointer-events: none; }
 .mk.cat-trainer img, .mk.cat-gym img, .mk.cat-npc img { max-height: 28px; max-width: 24px; margin-top: -4px; }
-.mk.cat-pokemon img { max-width: 32px; max-height: 32px; margin-top: -6px; }
+.mk.cat-pokemon img, .mk.has-trade img { max-width: 32px; max-height: 32px; margin-top: -6px; }
 .mk-emoji { font-size: 14px; }
 .mk.hidden-item { border-style: dashed; }
 .mk.cat-location { width: 22px; height: 22px; border-width: 1px; opacity: .85; }
 .mk.cat-location .mk-emoji { font-size: 11px; }
 .mk.found { filter: grayscale(1) brightness(.6); opacity: .65; }
 .mk.found::after { content: "✓"; position: absolute; right: -4px; bottom: -4px; font-size: 11px; background: var(--good); color: #fff; border-radius: 50%; width: 14px; height: 14px; display: grid; place-items: center; font-weight: 900; }
+.mk.has-trade::after { content: "⇄"; position: absolute; right: -5px; bottom: -5px; font-size: 10px; background: #0891b2; color: #fff; border: 1.5px solid #0f172a; border-radius: 50%; width: 16px; height: 16px; display: grid; place-items: center; font-weight: 900; line-height: 1; }
 @media (hover: hover) {
   .mk { transition: transform .12s; }
   .mk:hover { transform: scale(calc(var(--mk, 1) * 1.25)); z-index: 1000; }
@@ -241,7 +242,24 @@ body[data-view]:not([data-view="map"]) .map-only { display: none; }
 .shop-list { display: flex; flex-direction: column; gap: 2px; }
 .shop-row { display: flex; align-items: center; gap: 8px; font-size: 13px; padding: 3px 4px; border-radius: 6px; }
 .shop-row:hover { background: var(--panel2); }
-.shop-row .price { margin-left: auto; color: #fde68a; font-variant-numeric: tabular-nums; }
+.shop-row .price { margin-left: auto; color: #fde68a; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.shop-row a.dex-link { text-decoration: none; font-weight: 600; }
+.shop-row a.dex-link:hover { color: var(--accent); }
+.trade-card { background: var(--bg2); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; }
+.trade-ver { margin-bottom: 6px; }
+.trade-row { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; }
+.trade-side { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 3px; min-width: 0; }
+.trade-sp { font-weight: 700; font-size: 14px; }
+.trade-sp a { text-decoration: none; }
+.trade-sp a:hover { color: var(--accent); }
+.trade-any { font-size: 24px; line-height: 40px; }
+.trade-arrow { font-size: 22px; color: #38bdf8; font-weight: 800; }
+.trade-meta { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line); align-items: center; }
+.trade-pill { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; font-weight: 600; padding: 2px 8px 2px 4px; border-radius: 999px; background: var(--panel2); border: 1px solid var(--line2); color: #e2e8f0; }
+.tutor-list { display: flex; flex-direction: column; gap: 4px; }
+.tutor-row { display: flex; align-items: center; gap: 8px; padding: 3px 4px; border-radius: 6px; }
+.tutor-row:hover { background: var(--panel2); }
+.tutor-cost { margin-left: auto; font-size: 11.5px; font-weight: 700; color: #fde68a; white-space: nowrap; }
 .mon-card { display: flex; gap: 12px; align-items: center; }
 .front-sprite { width: 96px; height: 96px; }
 .dex-link.big { font-size: 16px; font-weight: 700; text-decoration: none; display: block; margin-bottom: 4px; }

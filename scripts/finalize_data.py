@@ -467,6 +467,7 @@ def finalize_frlg():
                  "versions": ["FR", "LG"]})
     relayout_frlg(data)
     mark_frlg_event_islands(data)
+    spread_overlapping_markers(data["markers"])
     meta["totalMarkers"] = len(data["markers"])
     tile_layers("frlg", data["layers"])
     write_js(DATA / "frlg" / "map.js", "frlg", "map", data)
@@ -755,11 +756,195 @@ EMERALD_EVENT_ENCOUNTERS = [
 ]
 
 
+EMERALD_IMPORTANT_NPCS = [
+    # --- All 4 In-Game Trades (exact data from pokeemerald/src/data/trade.h) ---
+    {"zone": "MAP_RUSTBORO_CITY_HOUSE1", "tx": 6, "tz": 4, "gfx": 31, "sub": "In-Game Trade",
+     "trade": {"give": "Ralts", "receive": "Seedot", "nickname": "Dots", "item": "Chesto Berry", "nature": "Modest", "ot": "Kobe"},
+     "title": 'Trade: Ralts → Seedot ("Dots")',
+     "details": 'Kobe trades his Seedot ("Dots", holding Chesto Berry, Modest nature) for your Ralts.'},
+    {"zone": "MAP_FORTREE_CITY_HOUSE1", "tx": 1, "tz": 3, "gfx": 5, "sub": "In-Game Trade",
+     "trade": {"give": "Volbeat", "receive": "Plusle", "nickname": "Pluses", "item": "Wood Mail", "nature": "Docile", "ot": "Roman"},
+     "title": 'Trade: Volbeat → Plusle ("Pluses")',
+     "details": 'Roman trades his Plusle ("Pluses", holding Wood Mail) for your Volbeat.'},
+    {"zone": "MAP_PACIFIDLOG_TOWN_HOUSE3", "tx": 4, "tz": 2, "gfx": 33, "sub": "In-Game Trade",
+     "trade": {"give": "Bagon", "receive": "Horsea", "nickname": "Seasor", "item": "Wave Mail", "nature": "Hardy", "ot": "Skylar"},
+     "title": 'Trade: Bagon → Horsea ("Seasor")',
+     "details": 'Skylar trades his Horsea ("Seasor", holding Wave Mail) for your Bagon.'},
+    {"zone": "MAP_BATTLE_FRONTIER_LOUNGE6", "tx": 2, "tz": 4, "gfx": 45, "sub": "In-Game Trade", "availableFrom": "p01",
+     "trade": {"give": "Skitty", "receive": "Meowth", "nickname": "Meowow", "item": "Retro Mail", "nature": "Naive", "ot": "Isis"},
+     "title": 'Trade: Skitty → Meowth ("Meowow")',
+     "details": 'Isis trades her Meowth ("Meowow", holding Retro Mail) for your Skitty — the only way to obtain Meowth in Emerald!'},
+
+    # --- All 10 Hoenn One-Time Move Tutors ---
+    {"zone": "MAP_VERDANTURF_TOWN_POKEMON_CENTER_1F", "tx": 10, "tz": 6, "gfx": 11, "sub": "Move Tutor",
+     "title": "Move Tutor: Fury Cutter", "tutorMoves": [{"move": "Fury Cutter", "cost": "One-time"}],
+     "details": "Teaches Fury Cutter to a compatible Pokémon. One use only."},
+    {"zone": "MAP_MAUVILLE_CITY", "tx": 13, "tz": 7, "gfx": 17, "sub": "Move Tutor",
+     "title": "Move Tutor: Rollout", "tutorMoves": [{"move": "Rollout", "cost": "One-time"}],
+     "details": "Teaches Rollout to a compatible Pokémon. One use only."},
+    {"zone": "MAP_SLATEPORT_CITY_POKEMON_FAN_CLUB", "tx": 11, "tz": 8, "gfx": 65, "sub": "Move Tutor",
+     "title": "Move Tutor: Swagger", "tutorMoves": [{"move": "Swagger", "cost": "One-time"}],
+     "details": "Teaches Swagger to a compatible Pokémon. One use only."},
+    {"zone": "MAP_LAVARIDGE_TOWN_HOUSE", "tx": 8, "tz": 4, "gfx": 5, "sub": "Move Tutor",
+     "title": "Move Tutor: Mimic", "tutorMoves": [{"move": "Mimic", "cost": "One-time"}],
+     "details": "Teaches Mimic to a compatible Pokémon. One use only."},
+    {"zone": "MAP_FALLARBOR_TOWN_MART", "tx": 7, "tz": 2, "gfx": 10, "sub": "Move Tutor",
+     "title": "Move Tutor: Metronome", "tutorMoves": [{"move": "Metronome", "cost": "One-time"}],
+     "details": "Teaches Metronome to a compatible Pokémon. One use only."},
+    {"zone": "MAP_FORTREE_CITY_HOUSE2", "tx": 6, "tz": 3, "gfx": 21, "sub": "Move Tutor",
+     "title": "Move Tutor: Sleep Talk", "tutorMoves": [{"move": "Sleep Talk", "cost": "One-time"}],
+     "details": "Teaches Sleep Talk to a compatible Pokémon. One use only."},
+    {"zone": "MAP_LILYCOVE_CITY_DEPARTMENT_STORE_ROOFTOP", "tx": 15, "tz": 5, "gfx": 24, "sub": "Move Tutor",
+     "title": "Move Tutor: Substitute", "tutorMoves": [{"move": "Substitute", "cost": "One-time"}],
+     "details": "Teaches Substitute to a compatible Pokémon. One use only."},
+    {"zone": "MAP_MOSSDEEP_CITY", "tx": 19, "tz": 25, "gfx": 44, "sub": "Move Tutor",
+     "title": "Move Tutor: DynamicPunch", "tutorMoves": [{"move": "DynamicPunch", "cost": "One-time"}],
+     "details": "Teaches DynamicPunch to a compatible Pokémon. One use only."},
+    {"zone": "MAP_SOOTOPOLIS_CITY_POKEMON_CENTER_1F", "tx": 2, "tz": 3, "gfx": 16, "sub": "Move Tutor",
+     "title": "Move Tutor: Double-Edge", "tutorMoves": [{"move": "Double-Edge", "cost": "One-time"}],
+     "details": "Teaches Double-Edge to a compatible Pokémon. One use only."},
+    {"zone": "MAP_PACIFIDLOG_TOWN_POKEMON_CENTER_1F", "tx": 12, "tz": 8, "gfx": 66, "sub": "Move Tutor",
+     "title": "Move Tutor: Explosion", "tutorMoves": [{"move": "Explosion", "cost": "One-time"}],
+     "details": "Teaches Explosion to a compatible Pokémon. One use only."},
+
+    # --- Battle Frontier Move Tutors (20 moves for BP!) ---
+    {"zone": "MAP_BATTLE_FRONTIER_LOUNGE7", "tx": 2, "tz": 5, "gfx": 22, "sub": "Move Tutor",
+     "title": "Battle Frontier Move Tutor (Left — 10 Moves)",
+     "tutorMoves": [
+         {"move": "Softboiled", "cost": "16 BP"}, {"move": "Seismic Toss", "cost": "24 BP"},
+         {"move": "Dream Eater", "cost": "24 BP"}, {"move": "Mega Punch", "cost": "24 BP"},
+         {"move": "Mega Kick", "cost": "48 BP"}, {"move": "Body Slam", "cost": "48 BP"},
+         {"move": "Rock Slide", "cost": "48 BP"}, {"move": "Counter", "cost": "48 BP"},
+         {"move": "Thunder Wave", "cost": "48 BP"}, {"move": "Swords Dance", "cost": "48 BP"},
+     ],
+     "details": "Teaches 10 repeatable Tutor moves in exchange for Battle Points (BP): Softboiled, Seismic Toss, Dream Eater, Mega Punch, Mega Kick, Body Slam, Rock Slide, Counter, Thunder Wave, and Swords Dance."},
+    {"zone": "MAP_BATTLE_FRONTIER_LOUNGE7", "tx": 6, "tz": 5, "gfx": 22, "sub": "Move Tutor",
+     "title": "Battle Frontier Move Tutor (Right — 10 Moves)",
+     "tutorMoves": [
+         {"move": "Defense Curl", "cost": "16 BP"}, {"move": "Snore", "cost": "24 BP"},
+         {"move": "Mud-Slap", "cost": "24 BP"}, {"move": "Swift", "cost": "24 BP"},
+         {"move": "Icy Wind", "cost": "24 BP"}, {"move": "Endure", "cost": "48 BP"},
+         {"move": "Psych Up", "cost": "48 BP"}, {"move": "Ice Punch", "cost": "48 BP"},
+         {"move": "ThunderPunch", "cost": "48 BP"}, {"move": "Fire Punch", "cost": "48 BP"},
+     ],
+     "details": "Teaches 10 repeatable Tutor moves in exchange for Battle Points (BP): Defense Curl, Snore, Mud-Slap, Swift, Icy Wind, Endure, Psych Up, Ice Punch, ThunderPunch, and Fire Punch."},
+
+    # --- Core Hoenn & Battle Frontier Service NPCs ---
+    {"zone": "MAP_FALLARBOR_TOWN_MOVE_RELEARNERS_HOUSE", "tx": 4, "tz": 4, "gfx": 17, "sub": "Move Tutor",
+     "title": "Move Relearner (Move Maniac — Heart Scale)",
+     "details": "Re-teaches any level-up move your Pokémon could have learned earlier in exchange for 1 Heart Scale."},
+    {"zone": "MAP_LILYCOVE_CITY_MOVE_DELETERS_HOUSE", "tx": 4, "tz": 4, "gfx": 21, "sub": "Service NPC",
+     "title": "Move Deleter",
+     "details": "Makes any Pokémon forget a move for free, including HM moves like Cut, Flash, Dive, or Waterfall."},
+    {"zone": "MAP_SLATEPORT_CITY_NAME_RATERS_HOUSE", "tx": 7, "tz": 5, "gfx": 21, "sub": "Service NPC",
+     "title": "Name Rater",
+     "details": "Rates and renames any Pokémon caught by you (original trainer)."},
+    {"zone": "MAP_VERDANTURF_TOWN_FRIENDSHIP_RATERS_HOUSE", "tx": 3, "tz": 4, "gfx": 20, "sub": "Service NPC",
+     "title": "Friendship Rater",
+     "details": "Evaluates your lead Pokémon's friendship (helpful for Golbat → Crobat, Azurill, Pichu, and TM27 Return)."},
+    {"zone": "MAP_SLATEPORT_CITY", "tx": 4, "tz": 47, "gfx": 34, "sub": "Service NPC",
+     "title": "Effort Ribbon Woman",
+     "details": "Awards the Effort Ribbon to your lead Pokémon once it has earned all 510 EVs."},
+    {"zone": "MAP_ROUTE117_POKEMON_DAY_CARE", "tx": 2, "tz": 2, "gfx": 30, "sub": "Service NPC",
+     "title": "Pokémon Day-Care (Lady)",
+     "details": "Leave up to 2 Pokémon to gain 1 Exp. per step (₽100 + ₽100 per level gained) and breed Pokémon Eggs."},
+    {"zone": "MAP_ROUTE117", "tx": 47, "tz": 4, "gfx": 29, "sub": "Service NPC",
+     "title": "Pokémon Day-Care (Man — Eggs)",
+     "details": "Checks compatibility of your two Pokémon in the Day-Care and hands over Eggs when they appear."},
+    {"zone": "MAP_RUSTBORO_CITY_DEVON_CORP_2F", "tx": 14, "tz": 8, "gfx": 46, "sub": "Service NPC",
+     "title": "Fossil Reviver (Devon Corp. 2F)",
+     "details": "Revives the Root Fossil (Lileep) or Claw Fossil (Anorith) from Mirage Tower / Desert Underpass into a Lv. 20 Pokémon."},
+    {"zone": "MAP_ROUTE124_DIVING_TREASURE_HUNTERS_HOUSE", "tx": 5, "tz": 4, "gfx": 66, "sub": "Service NPC",
+     "title": "Treasure Hunter (Shard-for-Stone Trader)",
+     "details": "Trades underwater Shards for Evolution Stones: Red Shard → Fire Stone, Blue Shard → Water Stone, Yellow Shard → Thunderstone, Green Shard → Leaf Stone!"},
+    {"zone": "MAP_ROUTE111_OLD_LADYS_REST_STOP", "tx": 6, "tz": 3, "gfx": 22, "sub": "Healer",
+     "title": "Old Lady's Rest Stop (Free Healer)",
+     "details": "Rest here to heal your entire party to full HP, PP, and status for free on Route 111!"},
+    {"zone": "MAP_ROUTE113_GLASS_WORKSHOP", "tx": 2, "tz": 3, "gfx": 19, "sub": "Service NPC",
+     "title": "Glass Workshop (Volcanic Ash Flutes)",
+     "details": "Turns volcanic ash gathered in your Soot Sack on Route 113 into reusable Flutes (Blue 250 steps, Yellow 500, Red 500, White 1,000, Black 1,000) and Pretty Chair/Desk decorations."},
+    {"zone": "MAP_ROUTE123_BERRY_MASTERS_HOUSE", "tx": 4, "tz": 4, "gfx": 21, "sub": "Service NPC",
+     "title": "Berry Master (2 Free Berries Daily)",
+     "details": "Gives you 2 free Berries once per day (plus his wife next to him gives rare Berries for special phrases)."},
+    {"zone": "MAP_LILYCOVE_CITY_DEPARTMENT_STORE_1F", "tx": 10, "tz": 2, "gfx": 45, "sub": "Service NPC",
+     "title": "Pokémon ID Lottery Corner",
+     "details": "Daily lottery matching your Pokémon's Trainer ID numbers: 2 digits = PP Up, 3 = Exp. Share, 4 = Max Revive, 5 = Master Ball!"},
+    {"zone": "MAP_LILYCOVE_CITY_DEPARTMENT_STORE_ROOFTOP", "tx": 6, "tz": 1, "gfx": 84, "sub": "Poké Mart",
+     "title": "Rooftop Vending Machines & Clear-Out Sale",
+     "shop": [
+         {"name": "Fresh Water", "price": 200, "icon": "assets/sprites/items/freshwater.png"},
+         {"name": "Soda Pop", "price": 300, "icon": "assets/sprites/items/sodapop.png"},
+         {"name": "Lemonade", "price": 350, "icon": "assets/sprites/items/lemonade.png"},
+     ],
+     "details": "Vending machines sell cheap healing drinks (Fresh Water, Soda Pop, Lemonade). After the Hall of Fame, watch TV for announcements of the Rooftop Clear-Out Sale for rare Secret Base decorations!"},
+    {"zone": "MAP_LILYCOVE_CITY_CONTEST_LOBBY", "tx": 26, "tz": 5, "gfx": 29, "sub": "Service NPC",
+     "title": "Berry Blend Master (Gold Pokéblocks)",
+     "details": "Appears on announced TV days to blend ultra-high-level Gold Pokéblocks at the Berry Blender."},
+    {"zone": "MAP_BATTLE_FRONTIER_LOUNGE1", "tx": 0, "tz": 6, "gfx": 29, "sub": "Service NPC",
+     "title": "IV Stat Judge (Pokémon Breeder)",
+     "details": "Evaluates a Pokémon's total IV potential and tells you its highest individual IV stat (and whether it's a perfect 31)."},
+    {"zone": "MAP_BATTLE_FRONTIER_LOUNGE5", "tx": 12, "tz": 4, "gfx": 12, "sub": "Service NPC",
+     "title": "Nature Girl (Battle Palace Advisor)",
+     "details": "Tells you how a Pokémon's Nature determines its Attack / Defense / Support move preference inside the Battle Palace."},
+    {"zone": "MAP_BATTLE_FRONTIER_EXCHANGE_SERVICE_CORNER", "tx": 9, "tz": 5, "gfx": 85, "sub": "Prize Exchange",
+     "title": "Battle Frontier BP Exchange (Vitamins)",
+     "shop": [
+         {"name": "HP Up", "priceText": "1 BP", "icon": "assets/sprites/items/hpup.png"},
+         {"name": "Protein", "priceText": "1 BP", "icon": "assets/sprites/items/protein.png"},
+         {"name": "Iron", "priceText": "1 BP", "icon": "assets/sprites/items/iron.png"},
+         {"name": "Carbos", "priceText": "1 BP", "icon": "assets/sprites/items/carbos.png"},
+         {"name": "Calcium", "priceText": "1 BP", "icon": "assets/sprites/items/calcium.png"},
+         {"name": "Zinc", "priceText": "1 BP", "icon": "assets/sprites/items/zinc.png"},
+     ],
+     "details": "Exchange Battle Points (BP) for Vitamins (1 BP each) — fastest way to EV-train in Emerald!"},
+    {"zone": "MAP_BATTLE_FRONTIER_EXCHANGE_SERVICE_CORNER", "tx": 10, "tz": 4, "gfx": 85, "sub": "Prize Exchange",
+     "title": "Battle Frontier BP Exchange (Competitive Held Items)",
+     "shop": [
+         {"name": "Leftovers", "priceText": "48 BP", "icon": "assets/sprites/items/leftovers.png"},
+         {"name": "White Herb", "priceText": "48 BP", "icon": "assets/sprites/items/whiteherb.png"},
+         {"name": "Quick Claw", "priceText": "48 BP", "icon": "assets/sprites/items/quickclaw.png"},
+         {"name": "Mental Herb", "priceText": "48 BP", "icon": "assets/sprites/items/mentalherb.png"},
+         {"name": "BrightPowder", "priceText": "64 BP", "icon": "assets/sprites/items/brightpowder.png"},
+         {"name": "Choice Band", "priceText": "64 BP", "icon": "assets/sprites/items/choiceband.png"},
+         {"name": "King's Rock", "priceText": "64 BP", "icon": "assets/sprites/items/kingsrock.png"},
+         {"name": "Focus Band", "priceText": "64 BP", "icon": "assets/sprites/items/focusband.png"},
+         {"name": "Scope Lens", "priceText": "64 BP", "icon": "assets/sprites/items/scopelens.png"},
+     ],
+     "details": "Exchange Battle Points (BP) for top competitive held items including Leftovers, Choice Band, Scope Lens, BrightPowder, King's Rock, and Focus Band."},
+]
+
+
+def spread_overlapping_markers(markers):
+    """Gently fan out markers that share the exact same (layer, x, y) so every marker is clickable."""
+    from collections import defaultdict
+    import math
+    groups = defaultdict(list)
+    for m in markers:
+        if m.get("category") == "location":
+            continue
+        groups[(m.get("layer"), m.get("x"), m.get("y"))].append(m)
+    for (_lid, cx, cy), grp in groups.items():
+        if len(grp) < 2:
+            continue
+        # Skip massive floor-coin clusters (e.g. 12 hidden coins summarized on Celadon Game Corner door)
+        if len(grp) > 8 and all(m.get("category") == "hidden_item" for m in grp):
+            continue
+        grp.sort(key=lambda m: (0 if m.get("category") in ("gym", "pokemon") else 1, m.get("id", "")))
+        n = len(grp)
+        rad = 14 if n <= 3 else 18 if n <= 6 else 22
+        for i, m in enumerate(grp):
+            ang = -math.pi / 2 + 2 * math.pi * i / n
+            m["x"] = int(round(cx + rad * math.cos(ang)))
+            m["y"] = int(round(cy + rad * math.sin(ang)))
+
+
 def fix_emerald_data():
     """Corrections to the Emerald map/dex data (idempotent)."""
     mp, dp = DATA / "emerald" / "map.js", DATA / "emerald" / "dex.js"
     data = _fix_text(load_js(mp, "map"))
     ms = data["markers"]
+    # Remove previous idempotent injections before re-adding cleanly
+    ms[:] = [m for m in ms if ":imp_npc:" not in m["id"] and m["id"] != "MAP_BATTLE_FRONTIER_OUTSIDE_EAST:static:sudowoodo"]
     # The Mystery Gift man (gfx 223) in every Pokémon Center 2F only hands out an Eon Ticket through
     # a Mystery Event, which requires a Nintendo event ticket / distribution hardware: not a normal gift.
     ms[:] = [m for m in ms if not ((m.get("sprite") or "").endswith("/ow/223.png") and m.get("giftNpc"))]
@@ -790,6 +975,41 @@ def fix_emerald_data():
             ms.append({"id": mid, "layer": lid, "category": "npc", "map": z["name"],
                        "x": z["x"] + tx * 16 + 8, "y": z["y"] + ty * 16 + 8,
                        "title": title, "details": details})
+    # Static Sudowoodo (Lv. 40) at Battle Frontier Outside East (54, 62) — use Wailmer Pail!
+    if "MAP_BATTLE_FRONTIER_OUTSIDE_EAST" in zone_by_id:
+        lid, z = zone_by_id["MAP_BATTLE_FRONTIER_OUTSIDE_EAST"]
+        ms.append({
+            "id": "MAP_BATTLE_FRONTIER_OUTSIDE_EAST:static:sudowoodo",
+            "layer": lid, "category": "pokemon", "species": "Sudowoodo", "level": 40,
+            "map": z["name"], "x": z["x"] + 54 * 16 + 8, "y": z["y"] + 62 * 16 + 8,
+            "icon": "assets/sprites/pokemon/icons/185.png", "availableFrom": "p01",
+            "title": "Static: Sudowoodo (Lv. 40, postgame)",
+            "details": "The weird tree blocking the southern Battle Frontier waterfall. Water it with the Wailmer Pail (from Pretty Petal Flower Shop on Route 104) to battle and catch Lv. 40 Sudowoodo!",
+        })
+    # Inject all Important NPCs (Trades, Move Tutors, Services & Battle Frontier BP Exchange)
+    for idx, spec in enumerate(EMERALD_IMPORTANT_NPCS):
+        zid = spec["zone"]
+        if zid not in zone_by_id:
+            continue
+        lid, z = zone_by_id[zid]
+        mk = {
+            "id": f"{zid}:imp_npc:{idx}",
+            "layer": lid,
+            "category": "npc",
+            "sub": spec["sub"],
+            "title": spec["title"],
+            "map": z["name"],
+            "x": z["x"] + spec["tx"] * 16 + 8,
+            "y": z["y"] + spec["tz"] * 16 + 8,
+            "details": spec["details"],
+        }
+        gfx = spec.get("gfx")
+        if gfx is not None and (ROOT / "assets" / "sprites" / "emerald" / "ow" / f"{gfx}.png").exists():
+            mk["sprite"] = f"assets/sprites/emerald/ow/{gfx}.png"
+        for k in ("trade", "tutorMoves", "shop", "availableFrom"):
+            if k in spec:
+                mk[k] = spec[k]
+        ms.append(mk)
     # Desert Underpass is not drawn on the map (excluded layout); its entrance is the far end of the
     # Fossil Maniac's tunnel (tile 6,1), which the ROM walls off until FLAG_SYS_GAME_CLEAR (0x864).
     if not any(m["id"].startswith("MAP_DESERT_UNDERPASS:") for m in ms):
@@ -802,6 +1022,18 @@ def fix_emerald_data():
                               "Desert Underpass, where the fossil you left behind in Mirage Tower (Root Fossil or Claw Fossil) sits."})
     apply_avail_hints(data, "emerald")
     merge_emerald_duplicates(ms)
+    # Enrich Mauville Game Corner Prize Counter marker with structured Coin shop inventory
+    for m in ms:
+        if m.get("map") == "Mauville City Game Corner" and m.get("title", "").startswith("Prizes:"):
+            m["sub"] = "Prize Exchange"
+            m["shop"] = [
+                {"name": "TM32 (Double Team)", "priceText": "1,500 Coins", "icon": "assets/sprites/items/tm32.png"},
+                {"name": "TM29 (Psychic)", "priceText": "3,500 Coins", "icon": "assets/sprites/items/tm29.png"},
+                {"name": "TM35 (Flamethrower)", "priceText": "4,000 Coins", "icon": "assets/sprites/items/tm35.png"},
+                {"name": "TM24 (Thunderbolt)", "priceText": "4,000 Coins", "icon": "assets/sprites/items/tm24.png"},
+                {"name": "TM13 (Ice Beam)", "priceText": "4,000 Coins", "icon": "assets/sprites/items/tm13.png"},
+            ]
+    spread_overlapping_markers(ms)
     data["meta"]["totalMarkers"] = len(ms)
     write_js(mp, "emerald", "map", data)
     dex = _fix_text(load_js(dp, "dex"))
@@ -830,6 +1062,7 @@ def finalize_hgss():
     if not p.exists():
         return
     data = load_js(p, "map")
+    spread_overlapping_markers(data["markers"])
     tile_layers("hgss", data["layers"])
     data["meta"]["totalMarkers"] = len(data["markers"])
     write_js(p, "hgss", "map", data)

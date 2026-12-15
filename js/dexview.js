@@ -128,7 +128,7 @@
         .join("") +
       gifts
         .map(
-          (m) => `<a href="#" class="loc-row map-link" data-marker="${esc(m.id)}"><span class="loc-zone">⭐ ${esc(m.map)}</span><span class="loc-method">${esc(m.title)}</span></a>`
+          (m) => `<a href="#" class="loc-row map-link" data-marker="${esc(m.id)}"><span class="loc-zone">${m.trade ? "⇄" : "⭐"} ${esc(m.map)}</span><span class="loc-method">${esc(m.title)}</span></a>`
         )
         .join("");
     // evolution sources for unavailable

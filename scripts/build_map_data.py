@@ -568,25 +568,111 @@ def parse_wild_encounters():
     return encounters
 
 
+def parse_ingame_trades():
+    """Parse src/data/ingame_trades.h including FireRed / LeafGreen #if variants."""
+    path = REPO / "src/data/ingame_trades.h"
+    if not path.exists():
+        return {}
+    txt = path.read_text(encoding="utf-8", errors="ignore")
+    natures = [
+        "Hardy", "Lonely", "Brave", "Adamant", "Naughty",
+        "Bold", "Docile", "Relaxed", "Impish", "Lax",
+        "Timid", "Hasty", "Serious", "Jolly", "Naive",
+        "Modest", "Mild", "Quiet", "Bashful", "Rash",
+        "Calm", "Gentle", "Sassy", "Careful", "Quirky",
+    ]
+
+    def resolve_ver(src, ver):
+        out = []
+        mode = None  # None, 'FR', 'LG'
+        for line in src.splitlines():
+            s = line.strip()
+            if s.startswith("#if") and "FIRERED" in s:
+                mode = "FR"
+                continue
+            if s.startswith("#elif") and "LEAFGREEN" in s:
+                mode = "LG"
+                continue
+            if s.startswith("#else"):
+                mode = "LG" if mode == "FR" else "FR"
+                continue
+            if s.startswith("#endif"):
+                mode = None
+                continue
+            if mode is None or mode == ver:
+                out.append(line)
+        return "\n".join(out)
+
+    def parse_one_ver(ver):
+        vtxt = resolve_ver(txt, ver)
+        res = {}
+        for m in re.finditer(r"\[(INGAME_TRADE_\w+)\]\s*=\s*\{(.*?)\n    \}", vtxt, re.S):
+            key, blk = m.group(1), m.group(2)
+            nick = re.search(r'\.nickname\s*=\s*_\("([^"]+)"\)', blk)
+            sp = re.search(r"\.species\s*=\s*SPECIES_(\w+)", blk)
+            req = re.search(r"\.requestedSpecies\s*=\s*SPECIES_(\w+)", blk)
+            it = re.search(r"\.heldItem\s*=\s*ITEM_(\w+)", blk)
+            ot = re.search(r'\.otName\s*=\s*_\("([^"]+)"\)', blk)
+            pid_m = re.search(r"\.personality\s*=\s*(0x[0-9a-fA-F]+|\d+)", blk)
+            if not (sp and req):
+                continue
+            sp_nm = title_from_const(sp.group(1))
+            req_nm = title_from_const(req.group(1))
+            # Fix Nidoran M/F and Mr. Mime / Farfetch'd spellings cleanly
+            sp_fix = {"Nidoran F": "Nidoran♀", "Nidoran M": "Nidoran♂", "Mr Mime": "Mr. Mime", "Farfetchd": "Farfetch'd"}
+            sp_nm = sp_fix.get(sp_nm, sp_nm)
+            req_nm = sp_fix.get(req_nm, req_nm)
+            held = "" if (not it or it.group(1) == "NONE") else title_from_const(it.group(1))
+            pid = int(pid_m.group(1), 0) if pid_m else 0
+            def clean_name(s):
+                return re.sub(r"[A-Za-z]+(?:'[A-Za-z]+)?", lambda m: m.group(0)[0].upper() + m.group(0)[1:].lower(), s)
+            res[key] = {
+                "give": req_nm,
+                "receive": sp_nm,
+                "nickname": clean_name(nick.group(1)) if nick else "",
+                "item": held,
+                "nature": natures[pid % 25],
+                "ot": clean_name(ot.group(1)) if ot else "",
+            }
+        return res
+
+    fr = parse_one_ver("FR")
+    lg = parse_one_ver("LG")
+    combined = {}
+    for k in fr:
+        a, b = fr[k], lg.get(k, fr[k])
+        if a["give"] == b["give"] and a["receive"] == b["receive"]:
+            combined[k] = [a]
+        else:
+            combined[k] = [{**a, "ver": "FR"}, {**b, "ver": "LG"}]
+    return combined
+
+
 def parse_all_scripts():
-    """Index script labels -> item / trainer / move_tutor / shop / healer / pokemon info."""
+    """Index script labels -> item / trainer / move_tutor / shop / healer / pokemon / trade info."""
     script_items = {}          # label -> list of (ITEM_*, qty)
     script_trainers = {}       # label -> list of TRAINER_* IDs directly in label
     script_calls = {}          # label -> set of called/goto'd labels
     script_tutors = {}
     script_shops = set()
     script_healers = set()
-    script_legendaries = {}    # label -> (species, level, is_gift)
+    script_legendaries = {}    # label -> (species, level, is_gift, is_egg)
     script_services = {}       # label -> (title, sub, details)
+    script_trades = {}         # label -> INGAME_TRADE_*
+    trades_db = parse_ingame_trades()
 
     SERVICE_LABEL_RULES = [
         ("MoveDeleter", "Move Deleter", "Service NPC", "Forgets any move, including HM moves."),
-        ("MoveManiac", "Move Reminder (Move Maniac)", "Service NPC", "Re-teaches level-up moves in exchange for Tiny/Big Mushrooms."),
+        ("MoveManiac", "Move Reminder (Move Maniac)", "Service NPC", "Re-teaches level-up moves in exchange for 2 TinyMushrooms or 1 Big Mushroom."),
         ("NameRater", "Name Rater", "Service NPC", "Rates and changes Pokémon nicknames."),
-        ("FossilScientist", "Fossil Reviver", "Service NPC", "Revives Helix Fossil, Dome Fossil, and Old Amber into Pokémon."),
-        ("BikeShop_EventScript_Clerk", "Bike Shop", "Service NPC", "Exchange Bike Voucher for a Bicycle."),
-        ("DaycareWoman", "Pokémon Day Care", "Service NPC", "Leave Pokémon to gain levels (and breed eggs on Four Island)."),
-        ("TwoIsland_CapeBrink_House_EventScript_StarterTutor", "Ultimate Move Tutor (Frenzy Plant / Blast Burn / Hydro Cannon)", "Move Tutor", "Teaches Frenzy Plant, Blast Burn, or Hydro Cannon to fully evolved Kanto starters (once each)."),
+        ("FossilScientist", "Fossil Reviver", "Service NPC", "Revives Helix Fossil (Omanyte), Dome Fossil (Kabuto), and Old Amber (Aerodactyl) into Lv. 5 Pokémon."),
+        ("BikeShop_EventScript_Clerk", "Bike Shop", "Service NPC", "Exchange the Bike Voucher (from Vermilion City's Pokémon Fan Club Chairman) for a Bicycle."),
+        ("DaycareWoman", "Pokémon Day Care (Four Island — Breeding)", "Service NPC", "Leave up to 2 Pokémon to gain levels and breed Pokémon Eggs."),
+        ("Route5_PokemonDayCare_EventScript_DaycareMan", "Pokémon Day Care (Route 5)", "Service NPC", "Leave 1 Pokémon to gain 1 Exp. per step (₽100 + ₽100 per level gained)."),
+        ("TwoIsland_CapeBrink_House_EventScript_StarterTutor", "Ultimate Move Tutor (Frenzy Plant / Blast Burn / Hydro Cannon)", "Move Tutor", "Teaches Frenzy Plant, Blast Burn, or Hydro Cannon to a max-friendship fully evolved Kanto starter (once each)."),
+        ("CeladonCity_GameCorner_PrizeRoom_EventScript_PrizeClerkMons", "Celadon Game Corner Prize Exchange", "Prize Exchange", "Exchange Coins from the Celadon Game Corner for rare Pokémon (Abra, Clefairy, Dratini, Scyther/Pinsir, Porygon), TMs (Ice Beam, Iron Tail, Thunderbolt, Shadow Ball, Flamethrower), and held items."),
+        ("OneIsland_KindleRoad_EmberSpa_EventScript_OldMan", "Ember Spa (Free Healer)", "Healer", "Step into the hot springs inside Ember Spa to restore your entire party's HP, PP, and status for free!"),
+        ("SevenIsland_SevaultCanyon_House_EventScript_ChanseyDanceMan", "Chansey Dance House (Free Healer)", "Healer", "Do the Chansey Dance with the man inside to heal your entire party for free!"),
     ]
 
     def scan_file(path):
@@ -610,8 +696,10 @@ def parse_all_scripts():
             cm = re.search(r'\b(?:call|goto|call_if_\w+|goto_if_\w+)\s+(?:[^,]+,\s*)*(\w+)$', s)
             if cm:
                 script_calls.setdefault(cur_label, set()).add(cm.group(1))
-            # Item ball / giveitem / additem
-            im = re.search(r'\b(?:finditem|giveitem_msg|giveitem|additem)\s+(ITEM_\w+)(?:\s*,\s*(\d+))?', s)
+            # Item ball / giveitem / giveitem_msg <text>, ITEM_* / additem
+            im = re.search(r'\bgiveitem_msg\s+\w+\s*,\s*(ITEM_\w+)(?:\s*,\s*(\d+))?', s)
+            if not im:
+                im = re.search(r'\b(?:finditem|giveitem|additem)\s+(ITEM_\w+)(?:\s*,\s*(\d+))?', s)
             if im:
                 qty = int(im.group(2)) if im.group(2) else 1
                 pair = (im.group(1), qty)
@@ -634,25 +722,36 @@ def parse_all_scripts():
             # Healer
             if re.search(r'\b(?:special\s+HealPlayerParty|call\s+EventScript_PkmnCenterNurse)\b', s):
                 script_healers.add(cur_label)
-            # Static / Legendary wild battle or gift Pokémon
+            # Static / Legendary wild battle or gift Pokémon / Egg
             wm = re.search(r'\bsetwildbattle\s+(SPECIES_\w+)\s*,\s*(\d+)', s)
             if wm and cur_label not in script_legendaries:
-                script_legendaries[cur_label] = (title_from_const(wm.group(1), "SPECIES_"), int(wm.group(2)), False)
+                script_legendaries[cur_label] = (title_from_const(wm.group(1), "SPECIES_"), int(wm.group(2)), False, False)
             gm = re.search(r'\bgivemon\s+(SPECIES_\w+)\s*,\s*(\d+)', s)
             if gm and cur_label not in script_legendaries:
-                script_legendaries[cur_label] = (title_from_const(gm.group(1), "SPECIES_"), int(gm.group(2)), True)
-            # Special service commands (In-Game Trades, Daisy Grooming)
-            if "DoInGameTradeScene" in s and cur_label not in script_services:
-                script_services[cur_label] = ("In-Game Pokémon Trade", "In-Game Trade", "NPC offering an in-game Pokémon trade.")
+                script_legendaries[cur_label] = (title_from_const(gm.group(1), "SPECIES_"), int(gm.group(2)), True, False)
+            eg = re.search(r'\bgiveegg\s+(SPECIES_\w+)', s)
+            if eg and cur_label not in script_legendaries:
+                script_legendaries[cur_label] = (title_from_const(eg.group(1), "SPECIES_"), 5, True, True)
+            # In-Game Trades (exact INGAME_TRADE_* ID)
+            itr = re.search(r'\b(INGAME_TRADE_\w+)\b', s)
+            if itr and cur_label not in script_trades:
+                script_trades[cur_label] = itr.group(1)
+            # Daisy Grooming
             if "DaisyMassageServices" in s and cur_label not in script_services:
-                script_services[cur_label] = ("Daisy's Grooming (Friendship)", "Service NPC", "Grooms your Pokémon to raise Friendship.")
+                script_services[cur_label] = ("Daisy's Grooming (Friendship)", "Service NPC", "After winning the Pokémon League, Daisy grooms your Pokémon once per hour to raise Friendship.")
 
+    # Fighting Dojo Hitmonlee / Hitmonchan gift balls use givemon VAR_TEMP_1, 25
+    script_legendaries["SaffronCity_Dojo_EventScript_HitmonleeBall"] = ("Hitmonlee", 25, True, False)
+    script_legendaries["SaffronCity_Dojo_EventScript_HitmonchanBall"] = ("Hitmonchan", 25, True, False)
+
+    if (REPO / "data/event_scripts.s").exists():
+        scan_file(REPO / "data/event_scripts.s")
     for p in glob.glob(str(REPO / "data/scripts/*.inc")):
         scan_file(Path(p))
     for p in glob.glob(str(REPO / "data/maps/*/scripts.inc")):
         scan_file(Path(p))
 
-    def resolve_chain(lbl, max_hops=5):
+    def resolve_chain(lbl, max_hops=6):
         visited = {lbl}
         order = [lbl]
         frontier = [lbl]
@@ -675,6 +774,7 @@ def parse_all_scripts():
         | set(script_tutors.keys())
         | set(script_legendaries.keys())
         | set(script_services.keys())
+        | set(script_trades.keys())
         | set(script_calls.keys())
     )
 
@@ -683,6 +783,7 @@ def parse_all_scripts():
     resolved_tutors = {}
     resolved_legendaries = {}
     resolved_services = {}
+    resolved_trades = {}
 
     for lbl in all_labels:
         chain = resolve_chain(lbl)
@@ -701,6 +802,8 @@ def parse_all_scripts():
                 resolved_legendaries[lbl] = script_legendaries[cur]
             if lbl not in resolved_services and cur in script_services:
                 resolved_services[lbl] = script_services[cur]
+            if lbl not in resolved_trades and cur in script_trades:
+                resolved_trades[lbl] = script_trades[cur]
         if t_list:
             resolved_trainers[lbl] = t_list
         if i_list:
@@ -714,6 +817,8 @@ def parse_all_scripts():
         "healers": script_healers,
         "legendaries": resolved_legendaries,
         "services": resolved_services,
+        "trades": resolved_trades,
+        "trades_db": trades_db,
     }
 
 
@@ -1079,17 +1184,35 @@ def extract_markers_for_map(mdata, ox_mt, oy_mt, layer_id, game_data, dungeon_lo
         ttype = obj.get("trainer_type", "TRAINER_TYPE_NONE")
         px, py = make_xy(obj["x"], obj["y"])
 
-        # Visible Item Ball / TM / NPC Gift Item
-        if gfx == "OBJ_EVENT_GFX_ITEM_BALL" or script in scripts["items"]:
+        # Visible Item Ball / TM / NPC Gift Item (skip Gym Leader reward TMs so Gym Leader bosses aren't duplicated as loose TM pickups)
+        is_gym_leader_script = any("LEADER_" in tid for tid in scripts["trainers"].get(script, []))
+        if (gfx == "OBJ_EVENT_GFX_ITEM_BALL" or script in scripts["items"]) and not is_gym_leader_script:
             item_list = scripts["items"].get(script, [])
             if item_list:
+                AIDE_NOTES = {
+                    "ITEM_HM05": "Oak's Aide gives you HM05 Flash once you have caught at least 10 different Pokémon species.",
+                    "ITEM_EVERSTONE": "Oak's Aide gives you the Everstone once you have caught at least 20 different Pokémon species.",
+                    "ITEM_ITEMFINDER": "Oak's Aide gives you the Itemfinder once you have caught at least 30 different Pokémon species.",
+                    "ITEM_AMULET_COIN": "Oak's Aide gives you the Amulet Coin once you have caught at least 40 different Pokémon species.",
+                    "ITEM_EXP_SHARE": "Oak's Aide gives you the Exp. Share once you have caught at least 50 different Pokémon species.",
+                }
                 for it_i, (iid, qty) in enumerate(item_list):
+                    # Skip story intro Poké Balls / Parcel / Tri-Pass / Town Map duplicates on Oak's Lab & Viridian Mart
+                    if iid in ("ITEM_OAKS_PARCEL", "ITEM_TRI_PASS", "ITEM_TOWN_MAP") or (mdata["name"] == "PalletTown_ProfessorOaksLab" and iid == "ITEM_POKE_BALL"):
+                        continue
                     idb = items_db.get(iid, {"name": title_from_const(iid, "ITEM_"), "description": ""})
                     is_tm = iid.startswith("ITEM_TM") or iid.startswith("ITEM_HM")
                     is_gift = gfx != "OBJ_EVENT_GFX_ITEM_BALL"
                     qty_str = f" ×{qty}" if qty > 1 else ""
                     gift_prefix = "NPC Gift: " if is_gift else ""
-                    markers.append({
+                    desc = AIDE_NOTES.get(iid, idb.get("description", ""))
+                    if iid == "ITEM_HM04":
+                        desc = "Return the Warden's Gold Teeth (found in Safari Zone Area 3 / West) to receive HM04 Strength."
+                    elif iid == "ITEM_BIKE_VOUCHER":
+                        desc = "Listen to the Pokémon Fan Club Chairman talk about Rapidash to receive the Bike Voucher (exchange for a free Bicycle in Cerulean City)."
+                    elif iid == "ITEM_VS_SEEKER":
+                        desc = "Talk to the Cooltrainer inside Vermilion Pokémon Center to receive the Vs. Seeker for trainer rematches."
+                    mk_it = {
                         "id": f"{layer_id}:{mdata['name']}:item:{idx}:{it_i}" if it_i > 0 else f"{layer_id}:{mdata['name']}:item:{idx}",
                         "layer": layer_id,
                         "category": "tm" if is_tm else "item",
@@ -1097,15 +1220,55 @@ def extract_markers_for_map(mdata, ox_mt, oy_mt, layer_id, game_data, dungeon_lo
                         "map": map_name,
                         "x": px,
                         "y": py,
-                        "details": idb.get("description", ""),
-                    })
+                        "details": desc,
+                    }
+                    if is_gift:
+                        mk_it["giftNpc"] = True
+                    markers.append(mk_it)
                 if gfx == "OBJ_EVENT_GFX_ITEM_BALL":
                     continue
 
-        # Key Service NPCs (Move Deleter, Move Reminder, Name Rater, Fossil Reviver, Day Care, Bike Shop, Trades, Groomer)
+        # In-Game Pokémon Trades (exact species, nickname, held item, nature, FR/LG variants!)
+        if script in scripts.get("trades", {}):
+            tkey = scripts["trades"][script]
+            tlist = scripts.get("trades_db", {}).get(tkey, [])
+            if tlist:
+                t0 = tlist[0]
+                if len(tlist) == 1:
+                    nick_s = f' ("{t0["nickname"]}")' if t0.get("nickname") else ""
+                    t_title = f"Trade: {t0['give']} → {t0['receive']}{nick_s}"
+                    item_note = f", holding {t0['item']}" if t0.get("item") else ""
+                    t_desc = f"{t0['ot']} trades {t0['receive']} (\"{t0['nickname']}\"{item_note}, {t0['nature']} nature) for your {t0['give']}."
+                    t_payload = t0
+                else:
+                    t1 = tlist[1]
+                    if t0["receive"] == t1["receive"]:
+                        t_title = f"Trade: {t0['give']} (FR) / {t1['give']} (LG) → {t0['receive']} (\"{t0['nickname']}\")"
+                    else:
+                        t_title = f"Trade: {t0['give']}→{t0['receive']} (FR) / {t1['give']}→{t1['receive']} (LG)"
+                    t_desc = f"FireRed: trade {t0['give']} for {t0['receive']} (\"{t0['nickname']}\"). LeafGreen: trade {t1['give']} for {t1['receive']} (\"{t1['nickname']}\")."
+                    t_payload = t0
+                mk_tr = {
+                    "id": f"{layer_id}:{mdata['name']}:trade:{idx}",
+                    "layer": layer_id,
+                    "category": "npc",
+                    "sub": "In-Game Trade",
+                    "title": f"{sub_prefix}{t_title}",
+                    "map": map_name,
+                    "x": px,
+                    "y": py,
+                    "trade": t_payload,
+                    "details": t_desc,
+                }
+                if len(tlist) > 1:
+                    mk_tr["trades"] = tlist
+                markers.append(mk_tr)
+                continue
+
+        # Key Service NPCs (Move Deleter, Move Reminder, Name Rater, Fossil Reviver, Day Care, Bike Shop, Prize Exchange, Healers, Groomer)
         if script in scripts.get("services", {}):
             stitle, ssub, sdesc = scripts["services"][script]
-            markers.append({
+            mk_srv = {
                 "id": f"{layer_id}:{mdata['name']}:service:{idx}",
                 "layer": layer_id,
                 "category": "npc",
@@ -1115,7 +1278,33 @@ def extract_markers_for_map(mdata, ox_mt, oy_mt, layer_id, game_data, dungeon_lo
                 "x": px,
                 "y": py,
                 "details": sdesc,
-            })
+            }
+            if "StarterTutor" in script:
+                mk_srv["tutorMoves"] = [
+                    {"move": "Frenzy Plant", "cost": "Venusaur"},
+                    {"move": "Blast Burn", "cost": "Charizard"},
+                    {"move": "Hydro Cannon", "cost": "Blastoise"},
+                ]
+            elif "PrizeClerkMons" in script:
+                mk_srv["shop"] = [
+                    {"name": "Abra (Lv. 9 FR / Lv. 7 LG)", "priceText": "180 FR / 120 LG Coins", "species": "Abra", "icon": "assets/sprites/pokemon/icons/63.png"},
+                    {"name": "Clefairy (Lv. 8 FR / Lv. 12 LG)", "priceText": "500 FR / 750 LG Coins", "species": "Clefairy", "icon": "assets/sprites/pokemon/icons/35.png"},
+                    {"name": "Dratini (Lv. 18 FR / Lv. 24 LG)", "priceText": "2,800 FR / 4,600 LG Coins", "species": "Dratini", "icon": "assets/sprites/pokemon/icons/147.png"},
+                    {"name": "Scyther (Lv. 25 · FireRed)", "priceText": "5,500 Coins", "species": "Scyther", "icon": "assets/sprites/pokemon/icons/123.png"},
+                    {"name": "Pinsir (Lv. 18 · LeafGreen)", "priceText": "2,500 Coins", "species": "Pinsir", "icon": "assets/sprites/pokemon/icons/127.png"},
+                    {"name": "Porygon (Lv. 26 FR / Lv. 18 LG)", "priceText": "9,999 FR / 6,500 LG Coins", "species": "Porygon", "icon": "assets/sprites/pokemon/icons/137.png"},
+                    {"name": "Smoke Ball", "priceText": "800 Coins", "icon": "assets/sprites/items/smokeball.png"},
+                    {"name": "Miracle Seed", "priceText": "1,000 Coins", "icon": "assets/sprites/items/miracleseed.png"},
+                    {"name": "Charcoal", "priceText": "1,000 Coins", "icon": "assets/sprites/items/charcoal.png"},
+                    {"name": "Mystic Water", "priceText": "1,000 Coins", "icon": "assets/sprites/items/mysticwater.png"},
+                    {"name": "Yellow Flute", "priceText": "1,600 Coins", "icon": "assets/sprites/items/yellowflute.png"},
+                    {"name": "TM23 (Iron Tail)", "priceText": "3,500 Coins", "icon": "assets/sprites/items/tm23.png"},
+                    {"name": "TM13 (Ice Beam)", "priceText": "4,000 Coins", "icon": "assets/sprites/items/tm13.png"},
+                    {"name": "TM24 (Thunderbolt)", "priceText": "4,000 Coins", "icon": "assets/sprites/items/tm24.png"},
+                    {"name": "TM35 (Flamethrower)", "priceText": "4,000 Coins", "icon": "assets/sprites/items/tm35.png"},
+                    {"name": "TM30 (Shadow Ball)", "priceText": "4,500 Coins", "icon": "assets/sprites/items/tm30.png"},
+                ]
+            markers.append(mk_srv)
             continue
 
         # Move Tutors
@@ -1133,22 +1322,33 @@ def extract_markers_for_map(mdata, ox_mt, oy_mt, layer_id, game_data, dungeon_lo
                 "map": map_name,
                 "x": px,
                 "y": py,
+                "tutorMoves": [{"move": mv, "cost": "One-time"}],
                 "details": f"Teaches {mv}. One use only.",
             })
             continue
 
         # Static / Legendary / Gift Pokémon
         if script in scripts["legendaries"]:
-            sp, lv, is_gift = scripts["legendaries"][script]
+            sp, lv, is_gift, is_egg = scripts["legendaries"][script]
+            if is_egg:
+                t_lbl = f"{sub_prefix}Gift: {sp} Egg"
+                d_lbl = f"Gift Egg: {sp} (requires high friendship on your lead Pokémon and an empty party slot)."
+            elif sp in ("Hitmonlee", "Hitmonchan"):
+                t_lbl = f"{sub_prefix}Gift: {sp} (Lv. {lv})"
+                d_lbl = f"Defeat Karate Master Koichi in the Fighting Dojo to choose either Hitmonlee or Hitmonchan (Lv. {lv})."
+            else:
+                t_lbl = f"{sub_prefix}{'Gift: ' if is_gift else ''}{sp} (Lv. {lv})"
+                d_lbl = f"{'Gift Pokémon' if is_gift else 'Static wild encounter'}: Lv. {lv} {sp}."
             markers.append({
                 "id": f"{layer_id}:{mdata['name']}:legend:{idx}",
                 "layer": layer_id,
                 "category": "pokemon",
-                "title": f"{sub_prefix}{'Gift: ' if is_gift else ''}{sp} (Lv. {lv})",
+                "species": sp,
+                "title": t_lbl,
                 "map": map_name,
                 "x": px,
                 "y": py,
-                "details": f"{'Gift Pokémon' if is_gift else 'Static wild encounter'}: Lv. {lv} {sp}.",
+                "details": d_lbl,
             })
             continue
 
@@ -1540,6 +1740,7 @@ def main():
 
         zones = []
         layer_markers = []
+        visited_indoors = set()
         for mid, (ox, oy) in pos.items():
             mdata = maps_by_id[mid]
             lay = layouts[mdata["layout"]]
@@ -1564,7 +1765,6 @@ def main():
             # For overworld maps, also summarize key indoor markers (Move Tutors, Items, Gym Leaders)
             # attached to their building's entrance warp so nothing in towns/routes is missed!
             if group == "Overworld":
-                visited_indoors = set()
                 for w in mdata.get("warp_events", []):
                     dest = w.get("dest_map", "")
                     if not dest or dest in rendered_maps or dest in visited_indoors or dest not in maps_by_id:
@@ -1577,14 +1777,15 @@ def main():
                     checked = {dest}
                     while iq:
                         imid = iq.popleft()
+                        visited_indoors.add(imid)
                         imdata = maps_by_id[imid]
                         imarkers = extract_markers_for_map(
                             imdata, 0, 0, lid, game_data, dungeon_lookup,
                             is_indoor_summary=True, entrance_xy=(ex, ey), parent_name=mname
                         )
-                        # Only attach high-value indoor markers (TMs, Items, Hidden Items, Move Tutors, Service NPCs, Trades, Gym Leaders, Legendaries)
+                        # Only attach high-value indoor markers (TMs, Items, Hidden Items, Move Tutors, Service NPCs, Trades, Prize Exchange, Healers, Gym Leaders, Legendaries)
                         for mk in imarkers:
-                            if mk["category"] in ("tm", "item", "hidden_item", "gym", "pokemon") or mk.get("sub") in ("Move Tutor", "Service NPC", "In-Game Trade"):
+                            if mk["category"] in ("tm", "item", "hidden_item", "gym", "pokemon") or mk.get("sub") in ("Move Tutor", "Service NPC", "In-Game Trade", "Prize Exchange", "Healer"):
                                 layer_markers.append(mk)
                         # Follow indoor stairs/elevators within same building prefix
                         bprefix = imdata["name"].split("_")[0]

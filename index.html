@@ -7,7 +7,7 @@
   <meta name="description" content="Interactive maps, walkthroughs, Pokédex, team builder and type chart for Pokémon FireRed, LeafGreen, Emerald, HeartGold, and SoulSilver." />
   <link rel="icon" href="assets/sprites/items/pokeball.png?v=39" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" crossorigin="" onerror="this.onerror=null;this.href='https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'" />
-  <link rel="stylesheet" href="styles.css?v=36" />
+  <link rel="stylesheet" href="styles.css?v=37" />
   <link rel="preload" as="script" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js" crossorigin="" />
   <script>
     (function () {
@@ -19,7 +19,7 @@
       }
       var v = h[1] || "map";
       var files = v === "guide" || v === "team" ? ["map", "dex", "guide"] : ["map", "dex"];
-      var dv = g === "hgss" ? "37" : g === "frlg" ? "36" : "35";
+      var dv = g === "hgss" ? "38" : g === "frlg" ? "37" : "36";
       for (var i = 0; i < files.length; i++) {
         var l = document.createElement("link");
         l.rel = "preload";
@@ -206,12 +206,12 @@
     }, 12000);
   </script>
 
-  <script src="js/util.js?v=39"></script>
-  <script src="js/mapview.js?v=39"></script>
-  <script src="js/dexview.js?v=36"></script>
+  <script src="js/util.js?v=40"></script>
+  <script src="js/mapview.js?v=40"></script>
+  <script src="js/dexview.js?v=37"></script>
   <script src="js/teamview.js?v=36"></script>
   <script src="js/typesview.js?v=36"></script>
   <script src="js/guideview.js?v=36"></script>
-  <script src="js/app.js?v=36"></script>
+  <script src="js/app.js?v=37"></script>
 </body>
 </html>
