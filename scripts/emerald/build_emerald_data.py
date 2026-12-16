@@ -46,7 +46,8 @@ EXCLUDE_RE = re.compile(r"^(Unused|ContestHall|SecretBase|TradeCenter|RecordCorn
                         r"BattleFrontier_BattlePikeThreePathRoom|BattleFrontier_BattleTowerMultiBattleRoom|BattleFrontier_BattleArenaCorridor|"
                         r"BattleFrontier_BattleDomeCorridor|BattlePyramid|BattleFrontier_BattlePyramid(Top|Floor)|TrainerHill_(\dF|Roof|Elevator)|"
                         r"Route110_TrickHousePuzzle[2-8]|MossdeepCity_SpaceCenter_2F_Unused|NavelRock_(Down|Up)\d\d|"
-                        r"NavelRock_Fork|NavelRock_Harbor_?|DesertUnderpass_?$)")
+                        r"NavelRock_Fork|NavelRock_Harbor_?|DesertUnderpass_?$|"
+                        r"Route104_Prototype.*|AquaHideout_UnusedRubyMap\d|LilycoveCity_UnusedMart|.*_PokemonCenter_2F$)")
 
 BOSS_RE = re.compile(r"^TRAINER_(ROXANNE|BRAWLY|WATTSON|FLANNERY|NORMAN|WINONA|TATE_AND_LIZA|JUAN|SIDNEY|PHOEBE|GLACIA|"
                      r"DRAKE|WALLACE|STEVEN|BRENDAN|MAY|WALLY|ARCHIE|MAXIE|MATT|SHELLY|TABITHA|COURTNEY)(_|$)")
@@ -287,6 +288,7 @@ def main():
     if len(sys.argv) < 2:
         print(__doc__)
         sys.exit(1)
+    skip_sprites = "--skip-sprites" in sys.argv[2:]
     t0 = time.time()
     rom = Rom(sys.argv[1])
     trainer_consts, specials, mapsecs, gfx_consts = load_constants()
@@ -340,6 +342,65 @@ def main():
             return N.title(mapsecs[i]["name"]).replace("Pokémon", "Pokémon")
         return "?"
 
+    # pre-walk all scripts for every map (so we know which indoor maps have real actionable content)
+    script_cache = {}
+
+    def walk(p):
+        if p is None:
+            return None
+        if p not in script_cache:
+            script_cache[p] = M.walk_script(rom, p)
+        return script_cache[p]
+
+    # Zones that receive curated NPCs / event encounters in finalize_data.py
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import finalize_data as FD  # noqa: E402
+    extra_keep_consts = (
+        {n["zone"] for n in getattr(FD, "EMERALD_IMPORTANT_NPCS", [])}
+        | {e[0] for e in getattr(FD, "EMERALD_EVENT_ENCOUNTERS", [])}
+        | {"MAP_ROUTE114_FOSSIL_MANIACS_TUNNEL"}
+    )
+
+    def map_has_content(k):
+        m = maps[k]
+        if m["pretty"] in getattr(FD, "DROP_GIFTS", set()):
+            return False
+        if k in wild or m["const"] in extra_keep_consts:
+            return True
+        for o in m["events"]["objects"]:
+            gname = gfx_consts.get(o["gfx"], "")
+            res = walk(o["script"])
+            if res:
+                if any(item_id < len(items) for item_id, _ in res["find"]):
+                    return True
+                if any(tid < len(trainers) for tid, _ in res["trainers"]):
+                    return True
+                if res["wild"]:
+                    return True
+                if any(spc in species_by_id for spc, _, _ in res["givemon"]):
+                    return True
+                if any(spc in species_by_id for spc in res["egg"]):
+                    return True
+                if any(any(i < len(items) for i in mart) for mart in res["marts"]):
+                    return True
+                # Skip Mystery Gift man (gfx 223) who is stripped in finalize_data.py
+                if o["gfx"] != 223 and any(0 < i < len(items) for i, _ in res["give"]):
+                    return True
+            if gname == "OBJ_EVENT_GFX_NURSE":
+                return True
+        for b in m["events"]["bgs"]:
+            if b["kind"] == 7 and 0 < b.get("item", 0) < len(items):
+                return True
+        for c in m["events"]["coords"]:
+            res = walk(c["script"])
+            if res and (any(tid < len(trainers) for tid, _ in res["trainers"]) or any(spc in species_by_id for spc, _, _ in res["wild"])):
+                return True
+        for sp in m["scripts"]:
+            res = walk(sp)
+            if res and (any(tid < len(trainers) for tid, _ in res["trainers"]) or any(spc in species_by_id for spc, _, _ in res["wild"])):
+                return True
+        return False
+
     # ---- classify / place maps into layers
     excluded = {k for k, m in maps.items() if EXCLUDE_RE.match(m["name"])}
     outdoor = {k for k, m in maps.items() if m["type"] in MAP_TYPE_OUTDOOR and k not in excluded}
@@ -364,20 +425,52 @@ def main():
         placed |= set(comp)
         add_unit(comp, "outdoor")
 
-    remaining = set(maps) - placed - underwater - excluded
+    all_indoor = set(maps) - placed - underwater - excluded
+    remaining = {k for k in all_indoor if map_has_content(k)}
+    dropped_indoor = all_indoor - remaining
+    log(f"indoor maps: keeping {len(remaining)} with actionable content, dropping {len(dropped_indoor)} empty interiors")
+
+    # Helper: BFS through dropped empty indoor rooms (never crossing overworld/underwater) to find kept indoor targets
+    def reachable_kept_indoors(start_k, max_hops=6):
+        if start_k in remaining:
+            return [start_k]
+        if start_k not in dropped_indoor:
+            return []
+        seen_r = {start_k}
+        q_r = deque([(start_k, 0)])
+        hits = []
+        while q_r:
+            cur, dep = q_r.popleft()
+            if dep >= max_hops:
+                continue
+            nxt_keys = [(w["group"], w["num"]) for w in maps[cur]["events"]["warps"]]
+            nxt_keys += [(c["group"], c["num"]) for c in maps[cur]["connections"] if c["dir"] in ("up", "down", "left", "right")]
+            for nk in nxt_keys:
+                if nk in seen_r or nk not in maps:
+                    continue
+                seen_r.add(nk)
+                if nk in remaining:
+                    hits.append(nk)
+                elif nk in dropped_indoor:
+                    q_r.append((nk, dep + 1))
+        return hits
+
     adj = defaultdict(set)
     for k in remaining:
         m = maps[k]
         for w in m["events"]["warps"]:
             t = (w["group"], w["num"])
-            if t in remaining and t != k:
-                adj[k].add(t)
-                adj[t].add(k)
+            for rk in reachable_kept_indoors(t):
+                if rk != k:
+                    adj[k].add(rk)
+                    adj[rk].add(k)
         for c in m["connections"]:
             t = (c["group"], c["num"])
-            if t in remaining and c["dir"] in ("up", "down", "left", "right"):
-                adj[k].add(t)
-                adj[t].add(k)
+            if c["dir"] in ("up", "down", "left", "right"):
+                for rk in reachable_kept_indoors(t):
+                    if rk != k:
+                        adj[k].add(rk)
+                        adj[rk].add(k)
     seen = set()
     for k in sorted(remaining):
         if k in seen:
@@ -401,19 +494,24 @@ def main():
         for kk in u["maps"]:
             unit_of[kk] = ui
 
-    # links between units: warps (with tile positions) and dive/emerge (map centres)
+    # links between units: warps (including through dropped empty intermediate rooms)
     links = defaultdict(list)  # unit -> [(other_key, (ox, oy) tile in other, my_key, (mx, my) tile in mine)]
     for k, m in maps.items():
         if k not in unit_of:
             continue
         for w in m["events"]["warps"]:
             t = (w["group"], w["num"])
-            if t not in unit_of or unit_of[t] == unit_of[k]:
-                continue
-            tw = maps[t]["events"]["warps"]
-            tp = (tw[w["warpId"]]["x"], tw[w["warpId"]]["y"]) if w["warpId"] < len(tw) else (maps[t]["w"] // 2, maps[t]["h"] // 2)
-            links[unit_of[t]].append((k, (w["x"], w["y"]), t, tp))
-            links[unit_of[k]].append((t, tp, k, (w["x"], w["y"])))
+            if t in unit_of and unit_of[t] != unit_of[k]:
+                tw = maps[t]["events"]["warps"]
+                tp = (tw[w["warpId"]]["x"], tw[w["warpId"]]["y"]) if w["warpId"] < len(tw) else (maps[t]["w"] // 2, maps[t]["h"] // 2)
+                links[unit_of[t]].append((k, (w["x"], w["y"]), t, tp))
+                links[unit_of[k]].append((t, tp, k, (w["x"], w["y"])))
+            elif t in dropped_indoor:
+                for rt in reachable_kept_indoors(t):
+                    if rt in unit_of and unit_of[rt] != unit_of[k]:
+                        tp = (maps[rt]["w"] // 2, maps[rt]["h"] // 2)
+                        links[unit_of[rt]].append((k, (w["x"], w["y"]), rt, tp))
+                        links[unit_of[k]].append((rt, tp, k, (w["x"], w["y"])))
 
     # region-map transform (fallback anchor for islands reached by boat / dive)
     def sec_center(sec):
@@ -422,8 +520,8 @@ def main():
             return ms["x"] + ms["width"] / 2, ms["y"] + ms["height"] / 2
         return None
 
-    MARGIN = 140
-    GAP = 2
+    MARGIN = 160
+    GAP = 3
     mw, mh = units[0]["w"], units[0]["h"]
     CW, CH = mw + 2 * MARGIN, mh + 2 * MARGIN
     occ = np.zeros((CH, CW), dtype=np.int32)
@@ -608,18 +706,9 @@ def main():
             spr = None
         if spr is not None:
             obj_sprites[gid] = spr
-            save_rgba(crop_alpha(spr), OUT_SPR / "ow" / f"{gid}.png")
+            if not skip_sprites:
+                save_rgba(crop_alpha(spr), OUT_SPR / "ow" / f"{gid}.png")
     log(f"object sprites: {len(obj_sprites)} of {gfx_count}")
-
-    # pre-walk all scripts for every map (so we know what objects do)
-    script_cache = {}
-
-    def walk(p):
-        if p is None:
-            return None
-        if p not in script_cache:
-            script_cache[p] = M.walk_script(rom, p)
-        return script_cache[p]
 
     layers = []
     markers = []
@@ -866,6 +955,7 @@ def main():
                             "map": mname, "x": px, "y": py, "icon": f"assets/sprites/items/{slug(items[b['item']]['name'])}.png", "itemId": b["item"],
                             "details": "Hidden item. Use the Itemfinder or press A on this tile."})
 
+        coord_wild_seen = set()
         for c in m["events"]["coords"]:
             res = walk(c["script"])
             if not res:
@@ -877,6 +967,14 @@ def main():
                 mk = trainer_marker([t for t, _ in res["trainers"]], mid("trainer"), lid, mname, px, py, None,
                                     "Story battle triggered by stepping here.")
                 add_marker(mk)
+            for spc, lvl, item in res["wild"]:
+                if spc in species_by_id and (spc, lvl) not in coord_wild_seen:
+                    coord_wild_seen.add((spc, lvl))
+                    px, py = pos(c["x"], c["y"])
+                    add_marker({"id": mid("static"), "layer": lid, "category": "pokemon", "title": f"{sp_names[spc]} (Lv. {lvl})",
+                                "map": mname, "x": px, "y": py, "species": sp_names[spc], "level": lvl,
+                                "icon": f"assets/sprites/pokemon/icons/{species_by_id[spc]['nat']}.png",
+                                "details": "Static legendary encounter. Save before battling!"})
 
         # map scripts (rivals in Rustboro etc. sometimes only via frame scripts) – static mons / gifts
         for sp in m["scripts"]:
@@ -894,11 +992,16 @@ def main():
                                 "map": mname, "x": px, "y": py, "species": sp_names[spc], "level": lvl,
                                 "icon": f"assets/sprites/pokemon/icons/{species_by_id[spc]['nat']}.png", "details": "Static encounter (map event)."})
 
-        # entrances / exits to other layers
+        # entrances / exits to other layers (trace through dropped empty intermediate rooms)
         seen_targets = set()
         for w in m["events"]["warps"]:
             t = (w["group"], w["num"])
-            if t not in map_location or t == k:
+            via_dropped = False
+            if t not in map_location and t in dropped_indoor:
+                hits = sorted(reachable_kept_indoors(t), key=lambda kk: maps[kk]["name"])
+                t = hits[0] if hits else None
+                via_dropped = True
+            if not t or t not in map_location or t == k:
                 continue
             tl, tx, ty = map_location[t]
             if tl == lid and unit_of.get(t) == unit_of.get(k):
@@ -908,7 +1011,10 @@ def main():
             if key in seen_targets:
                 continue
             seen_targets.add(key)
-            tw = tm["events"]["warps"][w["warpId"]] if w["warpId"] < len(tm["events"]["warps"]) else {"x": tm["w"] // 2, "y": tm["h"] // 2}
+            if not via_dropped and w["warpId"] < len(tm["events"]["warps"]):
+                tw = tm["events"]["warps"][w["warpId"]]
+            else:
+                tw = {"x": tm["w"] // 2, "y": tm["h"] // 2}
             px, py = pos(w["x"], w["y"])
             add_marker({"id": mid("warp"), "layer": lid, "category": "location", "title": tm["pretty"], "map": mname,
                         "x": px, "y": py, "target": {"layer": tl, "x": tx + tw["x"] * 16 + 8, "y": ty + tw["y"] * 16 + 8},
@@ -924,8 +1030,9 @@ def main():
     log(f"markers={len(markers)} layers={len(layers)}")
 
     # ---------------- sprites -----------------
-    extract_sprites(rom, species, used_trainer_pics | {t["pic"] for t in trainers})
-    extract_item_icons(rom, items)
+    if not skip_sprites:
+        extract_sprites(rom, species, used_trainer_pics | {t["pic"] for t in trainers})
+        extract_item_icons(rom, items)
 
     # ---------------- gym leader summary (for walkthrough/team planner) -------------
     gyms = []

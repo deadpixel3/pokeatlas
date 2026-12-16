@@ -35,13 +35,16 @@ OUT_MAPS = ROOT / "assets" / "maps" / GAME_ID
 SPR_OW = "assets/sprites/hgss/ow/"
 SPR_TR = "assets/sprites/hgss/trainers/"
 
-# Excluded map prefixes / patterns (link rooms, Wi-Fi, unused, battle-facility inner rooms, minigames)
+# Excluded map prefixes / patterns (link rooms, Wi-Fi, unused, duplicates, dummy exteriors, battle-facility inner rooms, minigames)
 EXCLUDE_MAP_RE = re.compile(
     r"^MAP_(EVERYWHERE|NOTHING|UNION$|DIRECT|WIFI|BATTLE_TOWER_(MULTI|BATTLE|CORRIDOR|ELEVATOR|SALON)|"
     r"BATTLE_HALL|BATTLE_CASTLE|BATTLE_ARCADE|BATTLE_FACTORY|BATTLE_FRONTIER_BATTLE_|"
     r"POKEATHLON_(COURSE|LOBBY|DOME_STADIUM|ROOMS|MEDAL)|"
-    r"GLOBAL_TERMINAL|PAL_PARK_LOBBY|SAFARI_ZONE_(AREA|0\d|1\d)|POKEMON_CENTER_2F|.*_POKECENTER_(2F|B1F|UNUSED)|"
-    r"UNKNOWN_|TEST_|.*_ELEVATOR$|.*_DIRECT|MYSTERY_ZONE|.*_SINJOH_EVENT)"
+    r"GLOBAL_TERMINAL|PAL_PARK_LOBBY|SAFARI_ZONE_(AREA|0\d|1\d|ENTRANCE_EXTERIOR$)|"
+    r"NATIONAL_PARK_BUG_CATCHING_CONTEST$|MOUNT_MOON_SQUARE_CLEFAIRY_EVENT$|ROUTE_10_POWER_PLANT_BROKEN$|"
+    r"POKEMON_CENTER_2F|.*_POKECENTER_(2F|B1F|UNUSED)|"
+    r"UNKNOWN_|TEST_|.*_ELEVATOR$|.*_DIRECT|MYSTERY_ZONE|.*_SINJOH_EVENT|"
+    r".*_GAME_CORNER_JP$|.*_EMPTY$|.*_UNUSED(?:_\w+)?$|.*_WIFI_ROOM$)"
 )
 
 # Maps whose interiors are copy-pasted standard Marts/PokéCenters (keep their shop/heal marker on overworld door)
@@ -152,6 +155,8 @@ def pretty_map_name(map_const: str, mapsec_name: str = "") -> str:
             out.append("the")
         else:
             out.append(p.title())
+    if map_const == "MAP_ROUTE_10_POWER_PLANT_REPAIRED":
+        return "Route 10 Power Plant"
     name = " ".join(out)
     # Clean town names: "New Bark" -> "New Bark Town", "Violet" -> "Violet City" if mapsec has suffix
     if mapsec_name and norm(mapsec_name).startswith(norm(name)) and len(mapsec_name) > len(name):
@@ -914,32 +919,83 @@ def pack_submaps_into_block(submaps, gap=24):
     return max_w, y + row_h, offs
 
 
-def find_free_spot(target_x, target_y, bw, bh, occupied, bounds, step=64, pad=20):
-    """Spiral outward from (target_x, target_y) to find the closest non-overlapping rect."""
-    min_x, min_y, max_x, max_y = bounds
-    # Clamp initial anchor inside canvas
-    cx0 = int(max(min_x, min(max_x - bw, target_x - bw // 2)))
-    cy0 = int(max(min_y, min(max_y - bh, target_y - bh // 2)))
-    # Try rings from r=0 upward
-    max_r = max(max_x - min_x, max_y - min_y) // step + 4
-    for r in range(0, max_r):
-        if r == 0:
-            cands = [(cx0, cy0)]
-        else:
-            cands = []
-            for k in range(-r, r + 1):
-                cands.append((cx0 + k * step, cy0 - r * step))
-                cands.append((cx0 + k * step, cy0 + r * step))
-            for k in range(-r + 1, r):
-                cands.append((cx0 - r * step, cy0 + k * step))
-                cands.append((cx0 + r * step, cy0 + k * step))
-            cands.sort(key=lambda p: (p[0] + bw / 2 - target_x) ** 2 + (p[1] + bh / 2 - target_y) ** 2)
-        for px, py in cands:
-            if px < min_x or py < min_y or px + bw > max_x or py + bh > max_y:
-                continue
-            cand = (px, py, bw, bh)
-            if not any(box_overlaps(cand, o, pad=pad) for o in occupied):
-                return px, py
+def build_exterior_ow_mask(ow_mask: np.ndarray, pad_cells: int = 4) -> np.ndarray:
+    """Given boolean (GH, GW) overworld mask, fill any enclosed interior pockets so insets
+    can only be placed strictly outside the overworld perimeter, then dilate by pad_cells.
+    """
+    gh, gw = ow_mask.shape
+    exterior = np.zeros((gh, gw), dtype=bool)
+    q = deque()
+    for x in range(gw):
+        if not ow_mask[0, x]:
+            exterior[0, x] = True
+            q.append((0, x))
+        if not ow_mask[gh - 1, x]:
+            exterior[gh - 1, x] = True
+            q.append((gh - 1, x))
+    for y in range(1, gh - 1):
+        if not ow_mask[y, 0]:
+            exterior[y, 0] = True
+            q.append((y, 0))
+        if not ow_mask[y, gw - 1]:
+            exterior[y, gw - 1] = True
+            q.append((y, gw - 1))
+    while q:
+        y, x = q.popleft()
+        if y > 0 and not exterior[y - 1, x] and not ow_mask[y - 1, x]:
+            exterior[y - 1, x] = True
+            q.append((y - 1, x))
+        if y + 1 < gh and not exterior[y + 1, x] and not ow_mask[y + 1, x]:
+            exterior[y + 1, x] = True
+            q.append((y + 1, x))
+        if x > 0 and not exterior[y, x - 1] and not ow_mask[y, x - 1]:
+            exterior[y, x - 1] = True
+            q.append((y, x - 1))
+        if x + 1 < gw and not exterior[y, x + 1] and not ow_mask[y, x + 1]:
+            exterior[y, x + 1] = True
+            q.append((y, x + 1))
+
+    # Everything not reachable from the outer border is part of the overworld interior
+    solid = ~exterior
+    if pad_cells <= 0:
+        return solid.astype(np.int32)
+    # Separable 1D box dilation (fast O(GH*GW))
+    p = pad_cells
+    integ = np.pad(solid.astype(np.int32), ((p + 1, p), (p + 1, p)), mode="constant").cumsum(0).cumsum(1)
+    k = 2 * p + 1
+    dil = (integ[k:, k:] - integ[:-k, k:] - integ[k:, :-k] + integ[:-k, :-k]) > 0
+    return dil.astype(np.int32)
+
+
+def find_free_spot_grid(ax_c: float, ay_c: float, w_c: int, h_c: int, occ: np.ndarray, integ: np.ndarray = None):
+    """Find the closest non-overlapping top-left cell (BX, BY) in `occ` for a (w_c, h_c) block,
+    minimizing Euclidean distance from access point (ax_c, ay_c) to the nearest edge of the block.
+    Returns (BX, BY, dist) or None.
+    """
+    gh, gw = occ.shape
+    if w_c > gw or h_c > gh:
+        return None
+    if integ is None:
+        integ = np.pad(occ, ((1, 0), (1, 0))).cumsum(0).cumsum(1)
+    for R in (48, 96, 192, 384, max(gw, gh)):
+        x0 = max(2, int(ax_c - w_c - R))
+        x1 = min(gw - w_c - 2, int(ax_c + R))
+        y0 = max(2, int(ay_c - h_c - R))
+        y1 = min(gh - h_c - 2, int(ay_c + R))
+        if x1 < x0 or y1 < y0:
+            continue
+        X, Y = np.meshgrid(np.arange(x0, x1 + 1), np.arange(y0, y1 + 1))
+        s = integ[Y + h_c, X + w_c] - integ[Y, X + w_c] - integ[Y + h_c, X] + integ[Y, X]
+        free = s == 0
+        if not free.any():
+            continue
+        dx = np.maximum(np.maximum(X - ax_c, ax_c - (X + w_c)), 0)
+        dy = np.maximum(np.maximum(Y - ay_c, ay_c - (Y + h_c)), 0)
+        edge_d = np.hypot(dx, dy)
+        cost = edge_d + 0.08 * np.hypot(X + w_c / 2.0 - ax_c, Y + h_c / 2.0 - ay_c)
+        cost[~free] = np.inf
+        idx = np.unravel_index(np.argmin(cost), cost.shape)
+        return int(X[idx]), int(Y[idx]), float(edge_d[idx])
     return None
 
 
@@ -1087,7 +1143,7 @@ CURATED_MARKERS = [
      None, 3, 5, "Talk to the elderly woman in the Route 5 house south of Cerulean City to receive a Cleanse Tag."),
     ("MAP_ROUTE_5_UNDERGROUND_PATH", "tm", "Gift: TM64 Explosion (for a RageCandyBar)",
      None, 7, 27, "Bring a RageCandyBar (bought in Mahogany Town for ₽300) to the man inside the Route 5–6 Underground Path to trade it for TM64 Explosion."),
-    ("MAP_ROUTE_10_POWER_PLANT_BROKEN", "tm", "Gift: TM57 Charge Beam (restore Machine Part)",
+    ("MAP_ROUTE_10_POWER_PLANT_REPAIRED", "tm", "Gift: TM57 Charge Beam (restore Machine Part)",
      None, 13, 8, "Return the stolen Machine Part (hidden in the Cerulean Gym pool) to the Power Plant Manager to restore power to Kanto and receive TM57 Charge Beam."),
     ("MAP_ROUTE_14", "npc", "Gift: Lucky Punch (show a Chansey)",
      None, 1348, 387, "Show a Chansey in your party to the woman on Route 14 to receive a Lucky Punch."),
@@ -1105,7 +1161,7 @@ CURATED_MARKERS = [
      None, 14, 6, "Once you hold all 16 Gym Badges, speak to the Sound Designer in Game Freak HQ (Celadon Condominiums 3F) to receive GB Sounds (switches music to classic Game Boy chiptunes)."),
     ("MAP_CELADON_CONDOMINIUMS_ROOF_ROOM", "npc", "Gift: Spell Tag (at night)",
      None, 6, 6, "Visit the Celadon Condominiums rooftop room at night (8 PM – 4 AM) and listen to the man's ghost story to receive a Spell Tag."),
-    ("MAP_MOUNT_MOON_SQUARE_CLEFAIRY_EVENT", "npc", "Monday Night Clefairy Dance (Moon Stone)",
+    ("MAP_MOUNT_MOON_SQUARE", "npc", "Monday Night Clefairy Dance (Moon Stone)",
      None, 11, 12, "Visit Mt. Moon Square on Monday nights (8 PM – 4 AM) to watch the Clefairy dance; use Rock Smash on the boulder they leave behind for a free Moon Stone every week."),
     ("MAP_MAHOGANY", "npc", "RageCandyBar Salesman (₽300)",
      None, 540, 175, "Sells RageCandyBar for ₽300 (heals status conditions; after beating Team Rocket, trade one in Kanto's Route 5 Underground Path for TM64 Explosion)."),
@@ -1143,8 +1199,6 @@ HGSS_IMPORTANT_NPCS = [
      "trade_extra": {"give": "Any Pokémon"},
      "details": "Post-game: after getting Jasmine's Pokégear number (Olivine Café 1–2 PM) and rematching her at the Fighting Dojo, visit her in Olivine Gym — she will trade her Steelix (\"Rusty\", holding Soothe Bell) for any Pokémon!"},
     {"map": "MAP_ROUTE_10_POWER_PLANT_REPAIRED", "tx": 6, "tz": 4, "trade_id": 8, "availableFrom": "hp01",
-     "details": "The Power Plant engineer trades his Magneton (\"Maggie\", holding Metal Coat) for your Dugtrio."},
-    {"map": "MAP_ROUTE_10_POWER_PLANT_BROKEN", "tx": 6, "tz": 4, "trade_id": 8, "availableFrom": "hp01",
      "details": "The Power Plant engineer trades his Magneton (\"Maggie\", holding Metal Coat) for your Dugtrio."},
     {"map": "MAP_PEWTER", "tx": 1049, "tz": 106, "trade_id": 9, "availableFrom": "hp01",
      "title_prefix": "Inside Pewter Poké Center: ",
@@ -1424,27 +1478,27 @@ def main():
                 nd_x, nd_z = (sx, sz) if depth == 0 else (dx, dz)
                 root_ow[dst] = (ow_c, nd_x, nd_z, depth + 1)
                 q.append(dst)
-        # Also traverse reverse warps for one-way drops / elevators
+        # Also traverse reverse warps for one-way drops / elevators (never use indoor local coords as overworld door!)
         for src, sx, sz in warps_in[cur]:
             if src not in root_ow and src not in ow_cells:
-                nd_x, nd_z = (sx, sz) if depth == 0 else (dx, dz)
+                nd_x, nd_z = (None, None) if depth == 0 else (dx, dz)
                 root_ow[src] = (ow_c, nd_x, nd_z, depth + 1)
                 q.append(src)
 
-    # Fallback: assign any disconnected map by its regionNo
+    # Fallback: assign any disconnected map by reverse warps
     for cname, h in headers.items():
         if cname not in root_ow and not EXCLUDE_MAP_RE.match(cname):
-            # check reverse warps
             for src, sx, sz in warps_in[cname]:
                 if src in root_ow:
                     ow_c, dx, dz, dep = root_ow[src]
-                    root_ow[cname] = (ow_c, sx if dep == 0 else dx, sz if dep == 0 else dz, dep + 1)
+                    root_ow[cname] = (ow_c, None if dep == 0 else dx, None if dep == 0 else dz, dep + 1)
                     break
 
-    # 3. Parse script events & encounters for every map to decide which indoor maps are meaningful
+    # 3. Parse script events & encounters for every map to decide which indoor maps have real actionable content
     scr_info = {}
     enc_by_map = {}
     curated_maps = {c[0] for c in CURATED_MARKERS} | {n["map"] for n in HGSS_IMPORTANT_NPCS}
+    rematch_targets = set(GYM_REMATCH_MAP.values())
     for cname, h in headers.items():
         if EXCLUDE_MAP_RE.match(cname):
             continue
@@ -1453,19 +1507,6 @@ def main():
         if enc:
             enc_by_map[cname] = enc
 
-    # Special story/important indoor maps to always include
-    KEEP_SPECIAL_RE = re.compile(
-        r"GYM|LAB|TOWER|CAVE|WELL|FOREST|PARK|RUINS|LIGHTHOUSE|WHIRL|MORTAR|ICE_PATH|DRAGONS_DEN|"
-        r"HIDEOUT|UNDERGROUND|VICTORY_ROAD|INDIGO|POKEMON_LEAGUE|MOUNT_SILVER|TOHJO|POWER_PLANT|"
-        r"SILPH_CO|SEAFOAM|ROCK_TUNNEL|DIGLETT|MT_MOON|DEPT_STORE|DEPARTMENT_STORE|GAME_CORNER|PRIZE_CORNER|DANCE_THEATER|"
-        r"PLAYERS_HOUSE|KURT_HOUSE|CHARCOAL_KILN|DAY_?CARE|BILLS_HOUSE|BIKE_SHOP|FLOWER_SHOP|MOVE_DELETER|"
-        r"NAME_RATER|FRIENDSHIP_CHECKER|TRADE_HOUSE|BLUES_HOUSE_1F|MUSEUM_OF_SCIENCE|POKEMON_FAN_CLUB|MR_PSYCHIC|"
-        r"MOOMOO_FARM|SEA_COTTAGE|LAVENDER_RADIO_STATION|BATTLE_FRONTIER$|BATTLE_TOWER$|POKEATHLON_DOME_INTERIOR_1F|"
-        r"SHRINE|SS_AQUA|FIGHTING_DOJO|COPYCAT|MR_POKEMON|DOWSING|FISHERMANS_HOUSE|SUPER_ROD_HOUSE|"
-        r"SAFARI_ZONE_ENTRANCE|FRONTIER_ACCESS|MAGNET_TRAIN|NATIONAL_PARK|LAKE_OF_RAGE|OLIVINE_NORTH(?:WEST)?_HOUSE|"
-        r"BLACKTHORN_(?:EAST|MOVE_TUTOR)_HOUSE|ROUTE_12_FISHING_BROTHER_HOUSE|GOLDENROD_TUNNEL|RADIO_TOWER_OBSERVATION_DECK"
-    )
-
     def map_has_content(cname):
         if cname in ow_cells:
             return True
@@ -1473,29 +1514,51 @@ def main():
             return False
         if cname in curated_maps or cname in enc_by_map:
             return True
-        if KEEP_SPECIAL_RE.search(cname):
-            return True
         si = scr_info.get(cname, {})
-        if si.get("battles") or si.get("multi_events") or si.get("wilds") or si.get("marts") or si.get("gifts"):
+        if si.get("multi_events"):
             return True
+        for we in si.get("wild_events", []):
+            sp_nm = meta["sp_by_id"].get(we["sid"])
+            if sp_nm and sp_nm not in ("Ho-Oh", "Lugia", "Sudowoodo"):
+                return True
+        is_dojo = cname == "MAP_SAFFRON_FIGHTING_DOJO"
+        for be in si.get("battle_events", []):
+            t = meta["trainers"].get(be["tid"])
+            if t and t["party"] and (is_dojo or t["const"] not in rematch_targets):
+                return True
+        if si.get("marts"):
+            shop_items = []
+            for midx in si["marts"]:
+                if 0 <= midx < len(meta["special_marts"]):
+                    shop_items.extend((iid, "") for iid in meta["special_marts"][midx])
+            if make_shop_items(meta, shop_items):
+                return True
         ev = events_by_map.get(cname, {})
         for o in ev.get("objects", []):
             sid = str(o.get("scriptId", ""))
-            if "itemball" in sid.lower() or "trainer" in sid.lower():
-                return True
+            if sid.startswith("std_itemball_"):
+                std_num = meta["std_by_name"].get(sid)
+                if std_num and std_num in meta["itemballs"]:
+                    return True
+            tr_m = re.match(r"std_trainer(?:_2)?\((TRAINER_\w+)\)", sid)
+            if tr_m:
+                tid = meta["tr_by_const"].get(tr_m.group(1))
+                if tid and tid in meta["trainers"] and meta["trainers"][tid]["party"]:
+                    return True
         for b in ev.get("bgs", []):
             if b.get("type") == 2:
-                return True
+                std_num = meta["std_by_name"].get(str(b.get("scriptId", "")))
+                if std_num and std_num in meta["hidden_items"]:
+                    return True
         return False
 
-    # Include connector floors along paths to included maps
+    # Include ONLY indoor/dungeon maps that actually have something to do inside
     included_insets = {c for c in headers if c not in ow_cells and map_has_content(c) and c in root_ow}
     # Make sure we don't accidentally include overworld Matrix 0 maps as insets
     included_insets = {c for c in included_insets if headers[c]["matrixId"] != 0}
     print(f"Selected {len(included_insets)} meaningful indoor/dungeon maps as insets", flush=True)
 
     # 4. Group insets by their overworld entrance (ow_cname, door_x, door_z)
-    # Merge close entrances of the same dungeon (within 4 tiles) or same parent ow map & dungeon prefix
     inset_groups = defaultdict(list)  # (layer, anchor_key) -> [cname]
     group_anchor = {}  # (layer, anchor_key) -> (ow_cname, door_x, door_z)
 
@@ -1504,11 +1567,13 @@ def main():
         layer = ow_layer.get(ow_c, "johto" if headers[cname]["region"] == "MAP_REGION_JOHTO" else "kanto")
         # Group multi-floor dungeons together by common name stem (e.g. MAP_BELL_TOWER_*, MAP_SPROUT_TOWER_*)
         stem = re.sub(r"_(B?\d+F|ROOF|EXTERIOR|ENTRANCE|HALL|LOBBY|SUMMIT|CHAMBER|ROOM|B\d+F_\w+|\d+F_\w+|SOUTH|NORTH|EAST|WEST|MIDDLE|UPPER|LOWER|TOP|BOTTOM)$", "", cname)
-        # Keep Dept Store floors together, Pokémon League rooms together
+        # Keep multi-room buildings & dungeons grouped cleanly together
         if "DEPT_STORE" in cname or "DEPARTMENT_STORE" in cname:
             stem = re.sub(r"_(?:DEPT|DEPARTMENT)_STORE.*$", "_DEPARTMENT_STORE", cname)
         elif "RADIO_TOWER" in cname:
             stem = "MAP_GOLDENROD_RADIO_TOWER"
+        elif "GOLDENROD_TUNNEL" in cname:
+            stem = "MAP_GOLDENROD_TUNNEL"
         elif "POKEMON_LEAGUE" in cname:
             stem = "MAP_POKEMON_LEAGUE"
         elif "MOUNT_SILVER" in cname:
@@ -1525,14 +1590,27 @@ def main():
             stem = "MAP_CELADON_CONDOMINIUMS"
         elif "MOOMOO_FARM" in cname:
             stem = "MAP_ROUTE_39_MOOMOO_FARM"
+        elif "OLIVINE_LIGHTHOUSE" in cname:
+            stem = "MAP_OLIVINE_LIGHTHOUSE"
+        elif "MAHOGANY_GYM" in cname:
+            stem = "MAP_MAHOGANY_GYM"
+        elif "EMBEDDED_TOWER" in cname:
+            stem = "MAP_EMBEDDED_TOWER"
+        elif "DRAGONS_DEN" in cname:
+            stem = "MAP_DRAGONS_DEN"
+        elif "POKEATHLON_DOME" in cname:
+            stem = "MAP_POKEATHLON_DOME"
+        elif "SILPH_CO" in cname:
+            stem = "MAP_SAFFRON_SILPH_CO"
         akey = (layer, ow_c, stem)
         inset_groups[akey].append(cname)
         if akey not in group_anchor and dx is not None:
             group_anchor[akey] = (ow_c, dx, dz)
         elif akey not in group_anchor:
-            # Center of ow_c
             cs = ow_cells.get(ow_c, [(10, 10)])
-            group_anchor[akey] = (ow_c, cs[0][0] * 32 + 16, cs[0][1] * 32 + 16)
+            cx_avg = sum(c[0] for c in cs) / len(cs)
+            cy_avg = sum(c[1] for c in cs) / len(cs)
+            group_anchor[akey] = (ow_c, int(cx_avg * 32 + 16), int(cy_avg * 32 + 16))
 
     print(f"Grouped into {len(inset_groups)} inset blocks", flush=True)
 
@@ -1546,8 +1624,12 @@ def main():
             rendered_insets[cname] = {"cname": cname, "img": img, "ox": ox, "oy": oy}
     print(f"Rendered {len(rendered_insets)} inset maps in {time.time() - t_ren:.1f}s", flush=True)
 
-    # 6. Render overworld slices (Johto & Kanto) with generous margin for insets
-    MARGIN = 1536  # 3 chunks of dark canvas margin around the overworld for clean inset placement
+    # 6. Render overworld slices (Johto & Kanto) with generous exterior margin so every inset sits
+    # cleanly OUTSIDE the overworld near its access point without overlapping any terrain/asset!
+    CELL = 16
+    MARGIN = 4608  # 9 chunks (288 cells) of dark canvas margin around overworld before tight crop
+    OW_PAD_CELLS = 4   # 64px clean gap between overworld assets and any indoor map
+    INSET_GAP_CELLS = 2  # 32px clean gap between neighboring indoor blocks
     layer_specs = [
         ("johto", "Johto Overworld & Dungeons", JOHTO_BOX),
         ("kanto", "Kanto, Indigo Plateau & Mt. Silver", KANTO_BOX),
@@ -1559,7 +1641,28 @@ def main():
 
     for lid, lname, (x0, x1, y0, y1) in layer_specs:
         t_ow = time.time()
-        ow_img = renderer.render_overworld_slice(0, x0, x1, y0, y1, ad_by_map_id, default_ad=2)
+        # Keep only rendered chunks connected to this layer's playable chunks (drops detached border strips like Johto wall at cx=22 on Kanto)
+        rendered_chunks = set()
+        playable_chunks = set()
+        for cy in range(y0, y1 + 1):
+            for cx in range(x0, x1 + 1):
+                mdl = mmdls[cy * mw + cx]
+                if mdl != 65535:
+                    rendered_chunks.add((cx, cy))
+                    if mhdrs[cy * mw + cx] != 0:
+                        playable_chunks.add((cx, cy))
+        connected_chunks = set(playable_chunks)
+        cq = deque(playable_chunks)
+        while cq:
+            ccx, ccy = cq.popleft()
+            for ddx, ddy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+                nb = (ccx + ddx, ccy + ddy)
+                if nb in rendered_chunks and nb not in connected_chunks:
+                    connected_chunks.add(nb)
+                    cq.append(nb)
+        skip_chunks = rendered_chunks - connected_chunks
+
+        ow_img = renderer.render_overworld_slice(0, x0, x1, y0, y1, ad_by_map_id, default_ad=2, skip_cells=skip_chunks)
         ow_h, ow_w = ow_img.shape[:2]
         cw = ow_w + MARGIN * 2
         ch = ow_h + MARGIN * 2
@@ -1575,16 +1678,27 @@ def main():
         mask = ow_img[..., 3] > 0
         sub[mask] = ow_img[mask]
 
-        # Track occupied rectangles: every non-empty overworld chunk!
-        occupied = []
-        for cy in range(y0, y1 + 1):
-            for cx in range(x0, x1 + 1):
-                mid = mhdrs[cy * mw + cx]
-                mdl = mmdls[cy * mw + cx]
-                if mdl != 65535 and mid != 0:
-                    rx = MARGIN + (cx - x0) * 512
-                    ry = MARGIN + (cy - y0) * 512
-                    occupied.append((rx, ry, 512, 512))
+        # Build exact 16px-cell overworld occupancy mask:
+        # 1) EVERY connected rendered overworld chunk (including trees/cliffs/ocean with mid==0!)
+        # 2) EVERY rendered non-transparent pixel (catches 3D tilt extending past chunk edges)
+        # 3) Fill enclosed interior pockets via border flood-fill so insets stay strictly OUTSIDE
+        # 4) Dilate by OW_PAD_CELLS (64px) for clean visual separation
+        gw, gh = cw // CELL, ch // CELL
+        m_c = MARGIN // CELL
+        ow_mask = np.zeros((gh, gw), dtype=bool)
+        used_rects = []
+        for cx, cy in connected_chunks:
+            rx = MARGIN + (cx - x0) * 512
+            ry = MARGIN + (cy - y0) * 512
+            used_rects.append((rx, ry, 512, 512))
+            gcx = m_c + (cx - x0) * 32
+            gcy = m_c + (cy - y0) * 32
+            ow_mask[gcy:gcy + 32, gcx:gcx + 32] = True
+        px_cells = (ow_img[..., 3] > 0).reshape(ow_h // CELL, CELL, ow_w // CELL, CELL).any(axis=(1, 3))
+        ow_mask[m_c:m_c + ow_h // CELL, m_c:m_c + ow_w // CELL] |= px_cells
+
+        ow_occ = build_exterior_ow_mask(ow_mask, pad_cells=OW_PAD_CELLS)
+        occ = ow_occ.copy()
 
         # Record overworld map zones
         for cname, cells in ow_cells.items():
@@ -1601,34 +1715,48 @@ def main():
                 "is_ow": True, "x0": x0, "y0": y0, "margin": MARGIN,
             }
 
-        # Place inset blocks for this layer (largest blocks first for cleaner packing)
+        # Place inset blocks strictly OUTSIDE the overworld, closest to each block's access point!
+        pad_f = 6
         my_groups = [
             (akey, [rendered_insets[c] for c in cnames if c in rendered_insets])
             for akey, cnames in inset_groups.items()
             if akey[0] == lid
         ]
         my_groups = [(ak, sms) for ak, sms in my_groups if sms]
+        ow_integ = np.pad(ow_occ, ((1, 0), (1, 0))).cumsum(0).cumsum(1)
         packed = []
         for ak, sms in my_groups:
             bw, bh, offs = pack_submaps_into_block(sms, gap=24)
             ow_c, dx, dz = group_anchor[ak]
+            # Validate anchor is within this layer's matrix slice
+            if not (x0 * 32 <= dx < (x1 + 1) * 32 and y0 * 32 <= dz < (y1 + 1) * 32):
+                cs = ow_cells.get(ow_c, [(x0, y0)])
+                dx = int((sum(c[0] for c in cs) / len(cs)) * 32 + 16)
+                dz = int((sum(c[1] for c in cs) / len(cs)) * 32 + 16)
             gy, _ = renderer.get_tile_height(0, int(dx), int(dz), default_y=BASE_Y_OVERWORLD)
             ax = MARGIN + (dx - x0 * 32) * 16 + 8
             ay = MARGIN + (dz - y0 * 32) * 16 + 8 - round(TILT * (gy - BASE_Y_OVERWORLD))
-            packed.append((bw * bh, ak, sms, bw, bh, offs, ax, ay))
-        packed.sort(key=lambda t: -t[0])
+            w_c = math.ceil((bw + 2 * pad_f) / CELL)
+            h_c = math.ceil((bh + 2 * pad_f) / CELL)
+            ideal = find_free_spot_grid(ax / CELL, ay / CELL, w_c, h_c, ow_occ, integ=ow_integ)
+            min_d = ideal[2] if ideal else 9999.0
+            packed.append((min_d, bw * bh, ak, sms, bw, bh, w_c, h_c, offs, ax, ay))
+        # Border/coastal doors claim their immediate exterior doorstep first; largest blocks first within each band
+        packed.sort(key=lambda t: (int(t[0] // 32), -t[1]))
 
         connectors = []
-        for _, ak, sms, bw, bh, offs, ax, ay in packed:
-            spot = find_free_spot(ax, ay, bw, bh, occupied, (32, 32, cw - 32, ch - 32), step=64, pad=24)
+        for _, _, ak, sms, bw, bh, w_c, h_c, offs, ax, ay in packed:
+            spot = find_free_spot_grid(ax / CELL, ay / CELL, w_c, h_c, occ)
             if spot is None:
-                spot = find_free_spot(ax, ay, bw, bh, occupied, (16, 16, cw - 16, ch - 16), step=32, pad=8)
-            if spot is None:
+                print(f"WARNING: could not place inset block {ak}", flush=True)
                 continue
-            bx, by = spot
-            occupied.append((bx, by, bw, bh))
+            BX, BY, _ = spot
+            occ[max(0, BY - INSET_GAP_CELLS):min(gh, BY + h_c + INSET_GAP_CELLS),
+                max(0, BX - INSET_GAP_CELLS):min(gw, BX + w_c + INSET_GAP_CELLS)] = 1
+            bx = BX * CELL + pad_f
+            by = BY * CELL + pad_f
+            used_rects.append((bx - pad_f, by - pad_f, bw + 2 * pad_f, bh + 2 * pad_f))
             # Draw subtle frame behind inset block
-            pad_f = 6
             fx0, fy0 = max(0, bx - pad_f), max(0, by - pad_f)
             fx1, fy1 = min(cw, bx + bw + pad_f), min(ch, by + bh + pad_f)
             canvas[fy0:fy1, fx0:fx1, :3] = (20, 30, 52)
@@ -1659,10 +1787,10 @@ def main():
             })
 
         # Tight-crop unused outer dark margin
-        min_px = min(o[0] for o in occupied) - 64
-        min_py = min(o[1] for o in occupied) - 64
-        max_px = max(o[0] + o[2] for o in occupied) + 64
-        max_py = max(o[1] + o[3] for o in occupied) + 64
+        min_px = min(o[0] for o in used_rects) - 64
+        min_py = min(o[1] for o in used_rects) - 64
+        max_px = max(o[0] + o[2] for o in used_rects) + 64
+        max_py = max(o[1] + o[3] for o in used_rects) + 64
         min_px = max(0, min_px)
         min_py = max(0, min_py)
         max_px = min(cw, max_px)
@@ -2427,15 +2555,45 @@ def main():
 
         add_marker(mk)
 
-    # 7h. Entrances (warp markers from overworld -> inset, and cross-layer Johto <-> Kanto jumps!)
+    # 7h. Entrances (warp markers from overworld -> inset, tracing through omitted empty entry rooms,
+    # and cross-layer Johto <-> Kanto jumps!)
+    def resolve_inset_target(start_dst):
+        """Follow warps up to 4 hops through omitted empty indoor rooms (never crossing another overworld map)."""
+        if start_dst in map_placement and not map_placement[start_dst]["is_ow"]:
+            return start_dst
+        if start_dst in ow_cells or COLLAPSE_INTERIOR_RE.match(start_dst) or EXCLUDE_MAP_RE.match(start_dst):
+            return None
+        visited = {start_dst}
+        frontier = [start_dst]
+        for _ in range(4):
+            nxt = []
+            hits = []
+            for cur in frontier:
+                for dst2, _, _ in warps_out.get(cur, []):
+                    if dst2 in visited or dst2 in ow_cells or COLLAPSE_INTERIOR_RE.match(dst2) or EXCLUDE_MAP_RE.match(dst2):
+                        continue
+                    visited.add(dst2)
+                    if dst2 in map_placement and not map_placement[dst2]["is_ow"]:
+                        hits.append(dst2)
+                    else:
+                        nxt.append(dst2)
+            if hits:
+                hits.sort()
+                return hits[0]
+            frontier = nxt
+            if not frontier:
+                break
+        return None
+
     seen_ent = set()
     for ow_c, p in map_placement.items():
         if not p["is_ow"]:
             continue
         ev = events_by_map.get(ow_c, {})
         for wi, w in enumerate(ev.get("warps", [])):
-            dst = w.get("header", "")
-            if dst not in map_placement or map_placement[dst]["is_ow"]:
+            raw_dst = w.get("header", "")
+            dst = resolve_inset_target(raw_dst)
+            if not dst:
                 continue
             key = (ow_c, dst)
             if key in seen_ent:
@@ -2451,7 +2609,7 @@ def main():
                 "sub": "Entrance", "title": f"Entrance: {headers[dst]['name']}",
                 "map": headers[ow_c]["name"], "x": px, "y": py,
                 "targetPoint": {"layer": dp["layer"], "x": dp["x"] + dp["w"] // 2, "y": dp["y"] + dp["h"] // 2, "name": headers[dst]["name"]},
-                "details": f"Placed nearby on this map. Click below to pan straight to {headers[dst]['name']}.",
+                "details": f"Placed nearby outside the overworld. Click below to pan straight to {headers[dst]['name']}.",
             })
 
     # Cross-layer entrances (New Bark <-> Route 27, Olivine <-> Vermilion S.S. Aqua, Goldenrod <-> Saffron Magnet Train)

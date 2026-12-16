@@ -292,7 +292,7 @@ class HgssRenderer:
         return w, h, hdrs, alts, mdls
 
     def render_overworld_slice(self, mx_id: int, x0: int, x1: int, y0: int, y1: int,
-                               ad_by_map_id: dict, default_ad: int = 2):
+                               ad_by_map_id: dict, default_ad: int = 2, skip_cells=None):
         """Render matrix cells [x0..x1] x [y0..y1] inclusive onto a single canvas.
         Tile (tx, tz) in global matrix coords maps to pixel:
           px = (tx - x0 * 32) * 16 + 8
@@ -313,6 +313,8 @@ class HgssRenderer:
                 continue
             for cx in range(x0, x1 + 1):
                 if cx < 0 or cx >= w:
+                    continue
+                if skip_cells and (cx, cy) in skip_cells:
                     continue
                 idx = cy * w + cx
                 mdl = mdls[idx]

@@ -19,7 +19,7 @@
       }
       var v = h[1] || "map";
       var files = v === "guide" || v === "team" ? ["map", "dex", "guide"] : ["map", "dex"];
-      var dv = g === "hgss" ? "38" : g === "frlg" ? "37" : "36";
+      var dv = g === "frlg" ? "37" : "39";
       for (var i = 0; i < files.length; i++) {
         var l = document.createElement("link");
         l.rel = "preload";
@@ -206,7 +206,7 @@
     }, 12000);
   </script>
 
-  <script src="js/util.js?v=40"></script>
+  <script src="js/util.js?v=41"></script>
   <script src="js/mapview.js?v=40"></script>
   <script src="js/dexview.js?v=37"></script>
   <script src="js/teamview.js?v=36"></script>
