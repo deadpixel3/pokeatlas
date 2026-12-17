@@ -1046,7 +1046,7 @@ def main():
     def make_trainer_marker(mid, layer, zname, px, py, tr, prefix=""):
         if not tr or not tr["party"]:
             return None
-        cat = "gym" if tr["is_boss"] else "trainer"
+        cat = "gym" if tr["is_boss"] else ("master" if tr["is_master"] else "trainer")
         title = f"{prefix}{tr['title']}"
         det_parts = []
         if tr["is_master"]:

@@ -766,6 +766,8 @@
       img = m.icon || PX.itemIconUrl(m.title);
     } else if (m.category === "pokemon") {
       img = m.icon || PX.iconUrl(m.species || PX.speciesFromTitle(m.title));
+    } else if (m.category === "master") {
+      img = (m.party && m.party[0] && PX.iconUrl(m.party[0].species)) || m.sprite || "";
     } else if (m.trade && m.trade.receive) {
       img = PX.iconUrl(m.trade.receive) || m.sprite || "";
     } else if (m.giftNpc) {
@@ -780,6 +782,19 @@
   function makeIcon(m) {
     const { c, img } = markerVisual(m);
     const found = PX.isFound(m.id);
+    const isPortal = m.category === "location" && m.targetPoint && m.targetPoint.layer && m.targetPoint.layer !== m.layer;
+    if (isPortal) {
+      const isExit = m.sub === "Exit" || /^Exit\b/i.test(m.title);
+      const rawName = (m.targetPoint && m.targetPoint.name) || m.title.replace(/^(Entrance:\s*|Exit to\s*)/i, "");
+      const shortName = rawName.replace(/\s*\([^)]*\)$/, "").replace(/ City Gym$/, " Gym").replace(/ Island Gym$/, " Gym");
+      const iconChar = isExit ? "↩" : /Cave|Moon|Tunnel|Victory|Seafoam/i.test(rawName) ? "⛰️" : /Forest/i.test(rawName) ? "🌲" : /Gym|Dojo/i.test(rawName) ? "🏛️" : "🚪";
+      return L.divIcon({
+        className: "mk-wrap mk-portal-wrap",
+        html: `<div class="mk cat-location portal ${isExit ? "portal-exit" : ""}" data-mid="${esc(m.id)}" style="--cc:#38bdf8"><span class="mk-emoji">${iconChar}</span><span class="portal-lbl">${esc(shortName)}</span></div>`,
+        iconSize: [0, 0],
+        iconAnchor: [0, 0],
+      });
+    }
     const hit = TOUCH ? 44 : 36;
     const inner = img
       ? `<img src="${esc(img)}" alt="" draggable="false" decoding="async" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'mk-emoji',textContent:'${c.icon}'}))" />`
