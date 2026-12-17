@@ -43,7 +43,8 @@
     };
     const smashOut = chapters.some((ch) => (ch.unlocks || []).some((u) => /Rock Smash outside battle/i.test(u)));
     const gate = {
-      water: unlockAt(/\bSurf\b/i),
+      water: unlockAt(/\b(Surf|Sea Skim)\b/i),
+      sky: unlockAt(/Sky Spawns|Champion/i),
       old_rod: unlockAt(/Old Rod/i),
       good_rod: unlockAt(/Good Rod/i),
       super_rod: unlockAt(/Super Rod/i),
@@ -90,9 +91,14 @@
       const lv = /^Level (\d+)/.exec(text);
       if (lv) return levelAt(+lv[1]);
       if (/^Trade/.test(text)) return chapters.length; // needs a second game: never counts as available
+      if (/^Mega Evolve/.test(text)) return unlockAt(/Key Stone|Mega Stone/i);
       let at = 0;
       const use = /^Use (.+?)(?: while holding (.+))?$/.exec(text);
       if (use) at = Math.max(itemAt(use[1]), use[2] ? itemAt(use[2]) : 0);
+      else {
+        const stone = /^([A-Za-z]+ Stone)/.exec(text);
+        if (stone) at = itemAt(stone[1]);
+      }
       return at;
     };
     let changed = true;
@@ -234,7 +240,7 @@
       html += p
         ? `<div class="slot filled" style="--t1:${PX.TYPE_COLORS[p.types[0]]};--t2:${PX.TYPE_COLORS[p.types[1] || p.types[0]]}">
             <button class="slot-x" data-i="${i}" title="Remove">✕</button>
-            <a href="#/${PX.state.game}/dex/${encodeURIComponent(p.name)}"><img src="assets/sprites/pokemon/front/${p.nat}.png" alt="" /></a>
+            <a href="#/${PX.state.game}/dex/${encodeURIComponent(p.name)}"><img src="${esc(PX.frontUrl(p.name))}" alt="" /></a>
             <div class="slot-name">${esc(p.name)}</div><div>${p.types.map((x) => PX.typeBadge(x, true)).join("")}</div>
             <div class="muted small">BST ${p.bst}</div></div>`
         : `<div class="slot empty"><input class="text-input slot-input" list="species-dl" placeholder="Add Pokémon…" data-i="${i}" /></div>`;
@@ -243,11 +249,12 @@
 
     if (t.length) {
       // ---- defensive matrix
+      const T = PX.activeTypes();
       html += `<div class="card"><h3>Defensive coverage <small class="muted">damage taken by each member</small></h3><div class="table-scroll"><table class="cov-table"><thead><tr><th>Attack</th>${t
-        .map((p) => `<th>${PX.img(`assets/sprites/pokemon/icons/${p.nat}.png`, "poke-icon")}</th>`)
+        .map((p) => `<th>${PX.img(PX.iconUrl(p.name), "poke-icon")}</th>`)
         .join("")}<th>Weak</th><th>Resist</th></tr></thead><tbody>`;
       const dangers = [];
-      for (const a of PX.TYPES) {
+      for (const a of T) {
         const ms = t.map((p) => PX.eff(a, p.types));
         const weak = ms.filter((m) => m > 1).length;
         const res = ms.filter((m) => m < 1).length;
@@ -260,13 +267,13 @@
 
       // ---- offensive STAB coverage
       const covered = {};
-      for (const def of PX.TYPES) {
+      for (const def of T) {
         covered[def] = t.filter((p) => p.types.some((at) => PX.eff(at, [def]) > 1));
       }
-      const uncovered = PX.TYPES.filter((x) => !covered[x].length);
-      html += `<div class="card"><h3>Offensive STAB coverage</h3><div class="cov-grid">${PX.TYPES.map(
+      const uncovered = T.filter((x) => !covered[x].length);
+      html += `<div class="card"><h3>Offensive STAB coverage</h3><div class="cov-grid">${T.map(
         (def) => `<div class="cov-cell ${covered[def].length ? "ok" : "miss"}">${PX.typeBadge(def, true)}<span>${covered[def]
-          .map((p) => PX.img(`assets/sprites/pokemon/icons/${p.nat}.png`, "poke-icon sm"))
+          .map((p) => PX.img(PX.iconUrl(p.name), "poke-icon sm"))
           .join("") || "—"}</span></div>`
       ).join("")}</div>${uncovered.length ? `<p class="muted">No super-effective STAB against: ${uncovered.map((x) => PX.typeBadge(x, true)).join(" ")} — consider TMs or a teammate that covers them.</p>` : `<p class="good-text">Your STAB moves hit every type super-effectively. Nice.</p>`}</div>`;
 
@@ -292,7 +299,7 @@
         ${dangers.length ? `<p class="muted">Team is weak to ${dangers.map((x) => PX.typeBadge(x, true)).join(" ")}</p>` : ""}
         <div class="sugg-grid">${sugg
           .map(
-            ({ p }) => `<div class="sugg"><a href="#/${PX.state.game}/dex/${encodeURIComponent(p.name)}">${PX.img(`assets/sprites/pokemon/front/${p.nat}.png`, "sugg-img")}</a>
+            ({ p }) => `<div class="sugg"><a href="#/${PX.state.game}/dex/${encodeURIComponent(p.name)}">${PX.img(PX.frontUrl(p.name), "sugg-img")}</a>
               <div><b>${esc(p.name)}</b><div>${p.types.map((x) => PX.typeBadge(x, true)).join("")}</div><div class="muted small">BST ${p.bst}${first[PX.norm(p.name)] !== undefined && chapters[first[PX.norm(p.name)]] ? " · from " + esc(chapters[first[PX.norm(p.name)]].title) : ""}</div></div>
               <button class="mini-btn add-sugg" data-n="${esc(p.name)}">＋</button></div>`
           )
@@ -311,10 +318,10 @@
       const foes = boss.party.map((m) => ({ mon: m, p: PX.species(m.species) })).filter((x) => x.p);
       if (t.length) {
         html += `<div class="table-scroll"><table class="cov-table boss-table"><thead><tr><th>Their Pokémon</th>${t
-          .map((p) => `<th>${PX.img(`assets/sprites/pokemon/icons/${p.nat}.png`, "poke-icon")}</th>`)
+          .map((p) => `<th>${PX.img(PX.iconUrl(p.name), "poke-icon")}</th>`)
           .join("")}</tr></thead><tbody>${foes
           .map(({ mon, p }) => {
-            return `<tr><td class="foe">${PX.img(`assets/sprites/pokemon/icons/${p.nat}.png`, "poke-icon")}<span>${esc(p.name)} <small>Lv.${mon.level}</small></span></td>${t
+            return `<tr><td class="foe">${PX.img(PX.iconUrl(p.name), "poke-icon")}<span>${esc(p.name)} <small>Lv.${mon.level}</small></span></td>${t
               .map((me) => {
                 const o = bestStab(me, p).m,
                   dd = bestStab(p, me).m;
@@ -331,7 +338,7 @@
       const cs = PX.countersFor(boss.party, pool.length ? pool : d.dex.species, 6);
       html += `<div class="section-label">Good counters${boss.chapter !== undefined ? " you can get by this point" : ""}</div><div class="sugg-grid">${cs
         .map(
-          ({ p }) => `<div class="sugg"><a href="#/${PX.state.game}/dex/${encodeURIComponent(p.name)}">${PX.img(`assets/sprites/pokemon/front/${p.nat}.png`, "sugg-img")}</a><div><b>${esc(p.name)}</b><div>${p.types
+          ({ p }) => `<div class="sugg"><a href="#/${PX.state.game}/dex/${encodeURIComponent(p.name)}">${PX.img(PX.frontUrl(p.name), "sugg-img")}</a><div><b>${esc(p.name)}</b><div>${p.types
             .map((x) => PX.typeBadge(x, true))
             .join("")}</div></div><button class="mini-btn add-sugg" data-n="${esc(p.name)}">＋</button></div>`
         )

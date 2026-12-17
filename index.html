@@ -3,23 +3,23 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>PokéAtlas · FireRed, LeafGreen, Emerald & HeartGold/SoulSilver Maps</title>
-  <meta name="description" content="Interactive maps, walkthroughs, Pokédex, team builder and type chart for Pokémon FireRed, LeafGreen, Emerald, HeartGold, and SoulSilver." />
-  <link rel="icon" href="assets/sprites/items/pokeball.png?v=39" />
+  <title>PokéAtlas · FireRed, LeafGreen, Emerald, HeartGold/SoulSilver & Let's Go Maps</title>
+  <meta name="description" content="Interactive maps, walkthroughs, Pokédex, team builder and type chart for Pokémon FireRed, LeafGreen, Emerald, HeartGold, SoulSilver, and Let's Go Pikachu/Eevee." />
+  <link rel="icon" href="assets/sprites/items/pokeball.png?v=42" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" crossorigin="" onerror="this.onerror=null;this.href='https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'" />
-  <link rel="stylesheet" href="styles.css?v=37" />
+  <link rel="stylesheet" href="styles.css?v=42" />
   <link rel="preload" as="script" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js" crossorigin="" />
   <script>
     (function () {
       var h = (location.hash || "").replace(/^#\/?/, "").split("?")[0].split("/");
       var g = h[0];
-      if (!/^(frlg|emerald|hgss)$/.test(g)) {
+      if (!/^(frlg|emerald|hgss|lgpe)$/.test(g)) {
         try { g = localStorage.getItem("pokeatlas_last_game") || "frlg"; } catch (_) { g = "frlg"; }
-        if (!/^(frlg|emerald|hgss)$/.test(g)) g = "frlg";
+        if (!/^(frlg|emerald|hgss|lgpe)$/.test(g)) g = "frlg";
       }
       var v = h[1] || "map";
       var files = v === "guide" || v === "team" ? ["map", "dex", "guide"] : ["map", "dex"];
-      var dv = g === "frlg" ? "37" : "39";
+      var dv = g === "frlg" ? "37" : g === "lgpe" ? "42" : "39";
       for (var i = 0; i < files.length; i++) {
         var l = document.createElement("link");
         l.rel = "preload";
@@ -54,6 +54,9 @@
         </button>
         <button class="game-btn" data-game="hgss" role="tab">
           <img src="assets/sprites/pokemon/icons/250.png" alt="" /><span><b>HGSS</b><small>Johto</small></span>
+        </button>
+        <button class="game-btn" data-game="lgpe" role="tab">
+          <img src="assets/sprites/pokemon/icons/25.png" alt="" /><span><b>LGPE</b><small>Kanto</small></span>
         </button>
       </div>
 
@@ -206,12 +209,12 @@
     }, 12000);
   </script>
 
-  <script src="js/util.js?v=41"></script>
-  <script src="js/mapview.js?v=40"></script>
-  <script src="js/dexview.js?v=37"></script>
-  <script src="js/teamview.js?v=36"></script>
-  <script src="js/typesview.js?v=36"></script>
-  <script src="js/guideview.js?v=36"></script>
-  <script src="js/app.js?v=37"></script>
+  <script src="js/util.js?v=42"></script>
+  <script src="js/mapview.js?v=42"></script>
+  <script src="js/dexview.js?v=42"></script>
+  <script src="js/teamview.js?v=42"></script>
+  <script src="js/typesview.js?v=42"></script>
+  <script src="js/guideview.js?v=42"></script>
+  <script src="js/app.js?v=42"></script>
 </body>
 </html>

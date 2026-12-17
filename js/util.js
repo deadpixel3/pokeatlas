@@ -9,9 +9,10 @@
     frlg: { id: "frlg", label: "FireRed & LeafGreen", short: "FRLG", files: ["map", "dex", "guide"], dataVer: "37", accent: "#f97316", gen: 3 },
     emerald: { id: "emerald", label: "Emerald", short: "Emerald", files: ["map", "dex", "guide"], dataVer: "39", accent: "#10b981", gen: 3 },
     hgss: { id: "hgss", label: "HeartGold & SoulSilver", short: "HGSS", files: ["map", "dex", "guide"], dataVer: "39", accent: "#eab308", gen: 4 },
+    lgpe: { id: "lgpe", label: "Let's Go, Pikachu! & Eevee!", short: "LGPE", files: ["map", "dex", "guide"], dataVer: "42", accent: "#facc15", gen: 7 },
   };
 
-  PX.VER_LABELS = { FR: "FireRed", LG: "LeafGreen", HG: "HeartGold", SS: "SoulSilver" };
+  PX.VER_LABELS = { FR: "FireRed", LG: "LeafGreen", HG: "HeartGold", SS: "SoulSilver", LGP: "Pikachu", LGE: "Eevee" };
 
   PX.state = {
     game: null,
@@ -49,15 +50,17 @@
     good_rod: "🎣 Good Rod",
     super_rod: "🎣 Super Rod",
     special_fishing: "🎣 Special Fishing (6 tiles)",
+    sky: "☁️ Flying / Sky",
   };
 
   PX.TYPE_COLORS = {
     Normal: "#a8a77a", Fire: "#ee8130", Water: "#6390f0", Electric: "#f7d02c", Grass: "#7ac74c", Ice: "#96d9d6",
     Fighting: "#c22e28", Poison: "#a33ea1", Ground: "#e2bf65", Flying: "#a98ff3", Psychic: "#f95587", Bug: "#a6b91a",
-    Rock: "#b6a136", Ghost: "#735797", Dragon: "#6f35fc", Dark: "#705746", Steel: "#b7b7ce", "???": "#68a090",
+    Rock: "#b6a136", Ghost: "#735797", Dragon: "#6f35fc", Dark: "#705746", Steel: "#b7b7ce", Fairy: "#ee99ac", "???": "#68a090",
   };
   PX.TYPES = ["Normal", "Fire", "Water", "Electric", "Grass", "Ice", "Fighting", "Poison", "Ground", "Flying",
     "Psychic", "Bug", "Rock", "Ghost", "Dragon", "Dark", "Steel"];
+  PX.activeTypes = () => (PX.state.data && PX.state.data.dex && PX.state.data.dex.types) || PX.TYPES;
 
   // ---------- DOM ----------
   PX.$ = (id) => document.getElementById(id);
@@ -156,11 +159,15 @@
 
   PX.iconUrl = (name) => {
     const p = PX.species(name);
-    return p ? `assets/sprites/pokemon/icons/${p.nat}.png` : "";
+    if (!p) return "";
+    if (p.spriteKey && p.spriteKey.includes("_")) return `assets/sprites/lgpe/icons/${p.spriteKey}.png`;
+    return `assets/sprites/pokemon/icons/${p.nat}.png`;
   };
   PX.frontUrl = (name) => {
     const p = PX.species(name);
-    return p ? `assets/sprites/pokemon/front/${p.nat}.png` : "";
+    if (!p) return "";
+    if (p.spriteKey && p.spriteKey.includes("_")) return `assets/sprites/lgpe/front/${p.spriteKey}.png`;
+    return `assets/sprites/pokemon/front/${p.nat}.png`;
   };
   // "Poké Ball · after you get the Pokédex" -> name + small stage tag
   PX.shopName = (name) => {
@@ -206,13 +213,14 @@
   };
   PX.defensive = (types) => {
     const out = {};
-    for (const a of PX.TYPES) out[a] = PX.eff(a, types);
+    for (const a of PX.activeTypes()) out[a] = PX.eff(a, types);
     return out;
   };
   PX.multLabel = (m) => (m === 0 ? "0" : m === 0.25 ? "¼" : m === 0.5 ? "½" : m === 1 ? "1" : m === 2 ? "2" : m === 4 ? "4" : String(m));
   PX.multClass = (m) => (m === 0 ? "m0" : m < 1 ? (m <= 0.25 ? "m025" : "m05") : m > 1 ? (m >= 4 ? "m4" : "m2") : "m1");
 
   PX.matchupHtml = (types) => {
+    const T = PX.activeTypes();
     const def = PX.defensive(types);
     const groups = [
       ["4× weak", (m) => m >= 4, "w4"],
@@ -223,7 +231,7 @@
     ];
     return groups
       .map(([label, f, cls]) => {
-        const ts = PX.TYPES.filter((t) => f(def[t]));
+        const ts = T.filter((t) => f(def[t]));
         if (!ts.length) return "";
         return `<div class="matchup-row"><span class="matchup-label ${cls}">${label}</span><div class="matchup-types">${ts
           .map((t) => PX.typeBadge(t, true))
@@ -235,12 +243,13 @@
   // Compact defensive matchup strip (weaknesses, resists, immunities), shown on every Pokémon card
   PX.weakHtml = (types, opts = {}) => {
     if (!types || !types.length) return "";
+    const T = PX.activeTypes();
     const def = PX.defensive(types);
-    const w4 = PX.TYPES.filter((t) => def[t] >= 4);
-    const w2 = PX.TYPES.filter((t) => def[t] === 2);
-    const r4 = PX.TYPES.filter((t) => def[t] === 0.25);
-    const r2 = PX.TYPES.filter((t) => def[t] === 0.5);
-    const im = PX.TYPES.filter((t) => def[t] === 0);
+    const w4 = T.filter((t) => def[t] >= 4);
+    const w2 = T.filter((t) => def[t] === 2);
+    const r4 = T.filter((t) => def[t] === 0.25);
+    const r2 = T.filter((t) => def[t] === 0.5);
+    const im = T.filter((t) => def[t] === 0);
     const wb = (t, x) =>
       `<span class="wk-badge${x ? " x4" : ""}" style="--tc:${PX.TYPE_COLORS[t]}" title="${t} moves hit ${x ? "4" : "2"}×">${x ? '<b class="wk-x">4×</b>' : ""}${t}</span>`;
     const rb = (t, q) =>

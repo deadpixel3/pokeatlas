@@ -1107,7 +1107,7 @@
       const p = PX.species(sp);
       if (p) {
         html += `<div class="drawer-section mon-card">
-          <img class="front-sprite" src="assets/sprites/pokemon/front/${p.nat}.png" alt="" />
+          <img class="front-sprite" src="${esc(PX.frontUrl(p.name))}" alt="" />
           <div><a href="#" class="dex-link big" data-species="${esc(p.name)}">#${p.nat} ${esc(p.name)} →</a>
           <div>${p.types.map((t) => PX.typeBadge(t)).join("")}</div>
           <div class="muted small">BST ${p.bst} · ${esc(p.abilities.join(" / "))}</div></div></div>

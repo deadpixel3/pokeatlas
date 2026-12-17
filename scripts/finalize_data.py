@@ -41,7 +41,7 @@ def write_js(path, game, key, obj):
         f.write(";\n")
 
 
-def make_tiles(img_path, out_dir):
+def make_tiles(img_path, out_dir, lossless=True, quality=100):
     im = Image.open(img_path).convert("RGB")
     w, h = im.size
     levels = []
@@ -58,7 +58,7 @@ def make_tiles(img_path, out_dir):
                     canvas = Image.new("RGB", (TILE, TILE), (15, 23, 42))
                     canvas.paste(tile, (0, 0))
                     tile = canvas
-                tile.save(zdir / f"{tx}_{ty}.webp", "WEBP", lossless=True, quality=100, method=4)
+                tile.save(zdir / f"{tx}_{ty}.webp", "WEBP", lossless=lossless, quality=quality, method=4)
         levels.append(z)
         if max(cw, ch) <= 1600:
             break
@@ -67,7 +67,7 @@ def make_tiles(img_path, out_dir):
     return min(levels)
 
 
-def tile_layers(game, layers):
+def tile_layers(game, layers, lossless=True, quality=100):
     for L in layers:
         if max(L["width"], L["height"]) < TILE_THRESHOLD:
             L.pop("tiles", None)
@@ -75,7 +75,7 @@ def tile_layers(game, layers):
         out = ROOT / "assets" / "tiles" / game / L["id"]
         img = ROOT / L["image"]
         stamp = out / ".src"
-        sig = f"{img.stat().st_size}:{int(img.stat().st_mtime)}"
+        sig = f"{img.stat().st_size}:{int(img.stat().st_mtime)}:{int(lossless)}:{quality}"
         if stamp.exists() and stamp.read_text() == sig:
             minz = min(int(p.name) for p in out.iterdir() if p.is_dir())
         else:
@@ -83,7 +83,7 @@ def tile_layers(game, layers):
             if out.exists():
                 for p in sorted(out.rglob("*"), reverse=True):
                     p.unlink() if p.is_file() else p.rmdir()
-            minz = make_tiles(img, out)
+            minz = make_tiles(img, out, lossless=lossless, quality=quality)
             stamp.write_text(sig)
         L["tiles"] = {"url": f"assets/tiles/{game}/{L['id']}/{{z}}/{{x}}_{{y}}.webp", "size": TILE, "minNativeZoom": minz,
                       "maxNativeZoom": 0}
@@ -1069,7 +1069,20 @@ def finalize_hgss():
     print("hgss: map.js updated", len(data["markers"]), "markers")
 
 
+def finalize_lgpe():
+    p = DATA / "lgpe" / "map.js"
+    if not p.exists():
+        return
+    data = load_js(p, "map")
+    spread_overlapping_markers(data["markers"])
+    tile_layers("lgpe", data["layers"], lossless=False, quality=88)
+    data["meta"]["totalMarkers"] = len(data["markers"])
+    write_js(p, "lgpe", "map", data)
+    print("lgpe: map.js updated", len(data["markers"]), "markers")
+
+
 if __name__ == "__main__":
     finalize_frlg()
     finalize_emerald()
     finalize_hgss()
+    finalize_lgpe()

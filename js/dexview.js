@@ -7,7 +7,7 @@
 
   DV.onGameLoaded = () => {
     const sel = $("dex-type");
-    sel.innerHTML = `<option value="">All types</option>` + PX.TYPES.map((t) => `<option>${t}</option>`).join("");
+    sel.innerHTML = `<option value="">All types</option>` + PX.activeTypes().map((t) => `<option>${t}</option>`).join("");
     DV.current = null;
     renderList();
   };
@@ -40,7 +40,7 @@
       list
         .map(
           (p) => `<a href="#/${PX.state.game}/dex/${encodeURIComponent(p.name)}" class="dex-row ${DV.current === p.name ? "active" : ""} ${obtainable(p) ? "" : "unavail"}" data-name="${esc(p.name)}">
-          ${PX.img(`assets/sprites/pokemon/icons/${p.nat}.png`, "poke-icon")}
+          ${PX.img(PX.iconUrl(p.name), "poke-icon")}
           <span class="dex-no">#${String(p.nat).padStart(3, "0")}</span>
           <span class="dex-name">${esc(p.name)}</span>
           <span class="dex-types">${p.types.map((t) => `<i class="tdot" style="--tc:${PX.TYPE_COLORS[t]}" title="${t}"></i>`).join("")}</span>
@@ -70,7 +70,7 @@
     }
     function node(sp) {
       const kids = (sp.evolutions || []).map((e) => ({ e, p: PX.species(e.into) })).filter((x) => x.p);
-      const me = `<a href="#/${PX.state.game}/dex/${encodeURIComponent(sp.name)}" class="evo-mon ${sp.name === p.name ? "cur" : ""}">${PX.img(`assets/sprites/pokemon/front/${sp.nat}.png`, "evo-sprite")}<span>${esc(sp.name)}</span></a>`;
+      const me = `<a href="#/${PX.state.game}/dex/${encodeURIComponent(sp.name)}" class="evo-mon ${sp.name === p.name ? "cur" : ""}">${PX.img(PX.frontUrl(sp.name), "evo-sprite")}<span>${esc(sp.name)}</span></a>`;
       if (!kids.length) return `<div class="evo-node">${me}</div>`;
       return `<div class="evo-node">${me}<div class="evo-kids">${kids
         .map((k) => `<div class="evo-branch"><span class="evo-arrow">→<small>${esc(k.e.text)}</small></span>${node(k.p)}</div>`)
@@ -155,17 +155,17 @@
     $("dex-main").innerHTML = `
       <div class="dex-detail">
         <div class="dex-hero card" style="--t1:${PX.TYPE_COLORS[p.types[0]]};--t2:${PX.TYPE_COLORS[p.types[1] || p.types[0]]}">
-          <div class="dex-hero-art"><img src="assets/sprites/pokemon/front/${p.nat}.png" alt="${esc(p.name)}" /></div>
+          <div class="dex-hero-art"><img src="${esc(PX.frontUrl(p.name))}" alt="${esc(p.name)}" /></div>
           <div class="dex-hero-info">
-            <div class="dex-hero-no">#${String(p.nat).padStart(3, "0")}${p.category ? ` · ${esc(p.category)} Pokémon` : ""}</div>
+            <div class="dex-hero-no">#${String(p.nat).padStart(3, "0")}${p.category ? ` · ${esc(p.category)} Pokémon` : p.formTag ? ` · ${esc(p.formTag)} Form` : ""}</div>
             <h1>${esc(p.name)}</h1>
             <div class="dex-hero-types">${p.types.map((t) => PX.typeBadge(t)).join("")}</div>
             ${p.flavor ? `<p class="flavor">${esc(p.flavor)}</p>` : ""}
             <div class="facts">
-              <span><b>Abilities</b>${esc(p.abilities.join(" / "))}</span>
+              ${d.dex.noAbilities ? "" : `<span><b>Abilities</b>${esc(p.abilities.join(" / "))}</span>`}
               ${p.height ? `<span><b>Height</b>${(p.height / 10).toFixed(1)} m</span><span><b>Weight</b>${(p.weight / 10).toFixed(1)} kg</span>` : ""}
               <span><b>Catch rate</b>${p.catchRate}</span><span><b>Growth</b>${esc(p.growth)}</span>
-              <span><b>Egg groups</b>${esc((p.eggGroups || []).join(", "))}</span><span><b>Gender</b>${esc(p.gender || "")}</span>
+              ${p.eggGroups && p.eggGroups.length ? `<span><b>Egg groups</b>${esc(p.eggGroups.join(", "))}</span>` : ""}<span><b>Gender</b>${esc(p.gender || "")}</span>
               ${p.heldItems && p.heldItems.length ? `<span><b>Wild held</b>${esc(p.heldItems.join(", "))}</span>` : ""}
             </div>
             <div class="hero-actions">
@@ -178,7 +178,7 @@
           <div class="card"><h3>Base stats <small class="muted">BST ${p.bst}</small></h3>${p.stats.map((v, i) => PX.statBar(labels[i], v)).join("")}</div>
           <div class="card"><h3>Type defenses</h3>${PX.matchupHtml(p.types)}</div>
           <div class="card span2"><h3>Where to find</h3>${locHtml || ""}${evoNote}</div>
-          <div class="card span2"><h3>Evolution</h3><div class="evo-chain">${evoChain(p)}</div></div>
+          <div class="card span2"><h3>Evolution</h3><div class="evo-chain">${evoChain(p)}</div>${d.dex.modNote ? `<div class="note" style="margin-top:8px">${esc(d.dex.modNote)}</div>` : ""}</div>
           <div class="card span2"><h3>Level-up moves</h3><table class="move-table"><thead><tr><th>Lv</th><th>Move</th><th>Type</th><th>Cat</th><th>Pow</th><th>Acc</th><th>PP</th></tr></thead><tbody>
             ${(p.learnset || []).map(([lv, mn]) => moveRow(lv, mn)).join("")}</tbody></table></div>
           <div class="card span2"><h3>TM / HM compatibility <small class="muted">${tmCodes.length}</small></h3><table class="move-table"><thead><tr><th>TM</th><th>Move</th><th>Type</th><th>Cat</th><th>Pow</th><th>Acc</th><th>PP</th></tr></thead><tbody>

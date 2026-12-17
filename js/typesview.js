@@ -10,11 +10,13 @@
   YV.show = () => render();
 
   function render() {
-    const T = PX.TYPES;
+    const T = PX.activeTypes();
     const gen = (PX.state.data && PX.state.data.dex && PX.state.data.dex.gen) || PX.GAMES[PX.state.game]?.gen || 3;
     const splitNote =
-      gen >= 4
-        ? `In Generation 4, <span class="cat cat-physical">Physical</span>, <span class="cat cat-special">Special</span>, and <span class="cat cat-status">Status</span> are decided per move rather than by type.`
+      gen >= 6
+        ? `Includes the <b>Fairy</b> type (immune to Dragon) and Gen 6+ Steel matchups (Ghost and Dark hit Steel neutrally). <span class="cat cat-physical">Physical</span>, <span class="cat cat-special">Special</span>, and <span class="cat cat-status">Status</span> are decided per move.`
+        : gen >= 4
+        ? `In Generation ${gen}, <span class="cat cat-physical">Physical</span>, <span class="cat cat-special">Special</span>, and <span class="cat cat-status">Status</span> are decided per move rather than by type.`
         : `Physical/Special is decided by the move's type in Gen 3: <span class="cat cat-physical">Physical</span> Normal, Fighting, Flying, Poison, Ground, Rock, Bug, Ghost, Steel · <span class="cat cat-special">Special</span> Fire, Water, Grass, Electric, Psychic, Ice, Dragon, Dark.`;
     let html = `<div class="page-head"><h1>⚡ Type Chart</h1><p class="muted">Generation ${gen} type matchups for <b>${esc(PX.GAMES[PX.state.game].label)}</b>. ${splitNote}</p></div>`;
 
@@ -26,7 +28,7 @@
       const mons = PX.state.data.dex.species.filter((p) => p.types.length === YV.sel.length && YV.sel.every((t) => p.types.includes(t)));
       if (mons.length)
         html += `<div class="section-label">Pokémon with this typing</div><div class="mon-chips">${mons
-          .map((p) => `<a href="#" class="mon-chip dex-link" data-species="${esc(p.name)}">${PX.img(`assets/sprites/pokemon/icons/${p.nat}.png`, "poke-icon sm")}${esc(p.name)}</a>`)
+          .map((p) => `<a href="#" class="mon-chip dex-link" data-species="${esc(p.name)}">${PX.img(PX.iconUrl(p.name), "poke-icon sm")}${esc(p.name)}</a>`)
           .join("")}</div>`;
     }
     html += `</div>`;

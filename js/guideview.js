@@ -112,7 +112,7 @@
             <a href="#" class="map-link small" data-marker="${esc(m.id)}">Show on map →</a></div></div>
           ${PX.teamTabsHtml(m)}
           ${counters.length ? `<div class="section-label">Counters available by now</div><div class="mon-chips">${counters
-            .map(({ p }) => `<a href="#" class="mon-chip dex-link" data-species="${esc(p.name)}">${PX.img(`assets/sprites/pokemon/icons/${p.nat}.png`, "poke-icon sm")}${esc(p.name)} ${p.types.map((t) => `<i class="tdot" style="--tc:${PX.TYPE_COLORS[t]}"></i>`).join("")}</a>`)
+            .map(({ p }) => `<a href="#" class="mon-chip dex-link" data-species="${esc(p.name)}">${PX.img(PX.iconUrl(p.name), "poke-icon sm")}${esc(p.name)} ${p.types.map((t) => `<i class="tdot" style="--tc:${PX.TYPE_COLORS[t]}"></i>`).join("")}</a>`)
             .join("")}</div>` : ""}
         </div>`;
       })
@@ -122,7 +122,7 @@
       ? `<div class="card"><h3>⭐ Recommended Pokémon</h3><div class="rec-list">${ch.recommended
           .map((r) => {
             const p = PX.species(r.species);
-            return `<div class="rec">${p ? PX.img(`assets/sprites/pokemon/front/${p.nat}.png`, "rec-img") : ""}<div><a href="#" class="dex-link" data-species="${esc(r.species)}"><b>${esc(r.species)}</b></a> ${p ? p.types.map((t) => PX.typeBadge(t, true)).join("") : ""}<div class="muted small">${PX.md(r.why || "")}</div></div></div>`;
+            return `<div class="rec">${p ? PX.img(PX.frontUrl(p.name), "rec-img") : ""}<div><a href="#" class="dex-link" data-species="${esc(r.species)}"><b>${esc(r.species)}</b></a> ${p ? p.types.map((t) => PX.typeBadge(t, true)).join("") : ""}<div class="muted small">${PX.md(r.why || "")}</div></div></div>`;
           })
           .join("")}</div></div>`
       : "";

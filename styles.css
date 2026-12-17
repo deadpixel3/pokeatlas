@@ -20,6 +20,7 @@
 }
 body[data-game="emerald"] { --accent: #10b981; --accent2: #0ea5e9; }
 body[data-game="hgss"] { --accent: #eab308; --accent2: #38bdf8; }
+body[data-game="lgpe"] { --accent: #facc15; --accent2: #d97706; }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); overflow: hidden; }
 a { color: inherit; }
@@ -282,6 +283,8 @@ body[data-view]:not([data-view="map"]) .map-only { display: none; }
 .ver-pill.lg.on { background: #16a34a; color: #fff; }
 .ver-pill.hg.on { background: #d97706; color: #fff; }
 .ver-pill.ss.on { background: #64748b; color: #fff; }
+.ver-pill.lgp.on { background: #eab308; color: #0f172a; }
+.ver-pill.lge.on { background: #a16207; color: #fff; }
 .ver-pill.off { background: var(--bg2); color: #475569; }
 .zone-markers { display: flex; flex-direction: column; gap: 2px; }
 .zone-mk { display: flex; align-items: center; gap: 8px; text-decoration: none; font-size: 13px; padding: 3px 6px; border-radius: 6px; }

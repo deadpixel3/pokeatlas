@@ -7,3 +7,4 @@ __pycache__/
 *.nds
 *.zip
 scripts/hgss/libraster.dylib
+assets/maps/lgpe/*.png

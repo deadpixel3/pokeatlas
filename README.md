@@ -1,6 +1,6 @@
-# PokéAtlas: FireRed, LeafGreen, Emerald & HeartGold/SoulSilver
+# PokéAtlas: FireRed, LeafGreen, Emerald, HeartGold/SoulSilver & Let's Go Pikachu/Eevee
 
-One site for playing the Gen 3 & Gen 4 Pokémon games: an interactive map, a walkthrough, a Pokédex, a team builder and a type chart, with a switch between **Pokémon FireRed & LeafGreen** (Kanto + Sevii Islands), **Pokémon Emerald** (Hoenn), and **Pokémon HeartGold & SoulSilver** (Johto + Kanto).
+One site for playing Pokémon Kanto, Hoenn & Johto games: an interactive map, a walkthrough, a Pokédex, a team builder and a type chart, with a switch between **Pokémon FireRed & LeafGreen** (Kanto + Sevii Islands), **Pokémon Emerald** (Hoenn), **Pokémon HeartGold & SoulSilver** (Johto + Kanto), and **Pokémon: Let's Go, Pikachu! & Eevee!** (3D-rendered Switch Kanto + Dungeons & Gyms).
 
 Live: https://deadpixel3.github.io/pokeatlas/
 
@@ -65,6 +65,13 @@ HeartGold & SoulSilver is rendered directly from the 3D map models and textures 
 .venv/bin/python scripts/hgss/extract_sprites.py "Pokemon - HeartGold Version (USA).nds"
 .venv/bin/python scripts/hgss/build_hgss_dex.py "Pokemon - HeartGold Version (USA).nds"
 .venv/bin/python scripts/hgss/build_hgss_data.py "Pokemon - HeartGold Version (USA).nds"
+```
+
+Let's Go, Pikachu! & Eevee! is rendered directly from the Switch `.gfbmdl` 3D models, `.bntx` textures, and FlatBuffer placement/encounter tables unpacked into `.repo/lgpe/romfs` (and includes Modified Evolutions mod #529538 pathways):
+```bash
+.venv/bin/python scripts/lgpe/extract_sprites.py
+.venv/bin/python scripts/lgpe/build_lgpe_dex.py
+.venv/bin/python scripts/lgpe/build_lgpe_data.py
 ```
 
 Then wrap the data and cut the map tiles:
