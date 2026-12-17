@@ -163,7 +163,7 @@ body[data-view]:not([data-view="map"]) .map-only { display: none; }
 .mk img { max-width: 26px; max-height: 26px; pointer-events: none; }
 .mk.cat-trainer img, .mk.cat-gym img, .mk.cat-npc img { max-height: 28px; max-width: 24px; margin-top: -4px; }
 .mk.cat-pokemon img, .mk.has-trade img { max-width: 32px; max-height: 32px; margin-top: -6px; }
-.mk.cat-master { width: 32px; height: 32px; background: #261333; border: 2px solid #ec4899; box-shadow: 0 1px 6px rgba(236, 72, 153, .55); }
+.mk.cat-master { width: 32px; height: 32px; border-radius: 9px; background: #1e1b4b; border: 2.5px solid #facc15; box-shadow: 0 2px 7px rgba(0, 0, 0, .8), 0 0 8px rgba(250, 204, 21, .45); }
 .mk.cat-master img { max-width: 28px; max-height: 28px; margin-top: -2px; }
 .mk.cat-master:not(.found)::after { content: "👑"; position: absolute; right: -6px; bottom: -5px; font-size: 10px; background: #1e1b4b; border: 1.5px solid #facc15; border-radius: 50%; width: 17px; height: 17px; display: grid; place-items: center; line-height: 1; }
 .mk-emoji { font-size: 14px; }

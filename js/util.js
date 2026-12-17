@@ -9,7 +9,7 @@
     frlg: { id: "frlg", label: "FireRed & LeafGreen", short: "FRLG", files: ["map", "dex", "guide"], dataVer: "37", accent: "#f97316", gen: 3 },
     emerald: { id: "emerald", label: "Emerald", short: "Emerald", files: ["map", "dex", "guide"], dataVer: "39", accent: "#10b981", gen: 3 },
     hgss: { id: "hgss", label: "HeartGold & SoulSilver", short: "HGSS", files: ["map", "dex", "guide"], dataVer: "39", accent: "#eab308", gen: 4 },
-    lgpe: { id: "lgpe", label: "Let's Go, Pikachu! & Eevee!", short: "LGPE", files: ["map", "dex", "guide"], dataVer: "45", accent: "#facc15", gen: 7 },
+    lgpe: { id: "lgpe", label: "Let's Go, Pikachu! & Eevee!", short: "LGPE", files: ["map", "dex", "guide"], dataVer: "46", accent: "#facc15", gen: 7 },
   };
 
   PX.VER_LABELS = { FR: "FireRed", LG: "LeafGreen", HG: "HeartGold", SS: "SoulSilver", LGP: "Pikachu", LGE: "Eevee" };
@@ -32,7 +32,7 @@
     tm: { label: "TMs & HMs", icon: "💿", color: "#a855f7", count: true },
     hidden_item: { label: "Hidden Items", icon: "✨", color: "#f59e0b", count: true },
     trainer: { label: "Trainers", icon: "⚔️", color: "#3b82f6", count: true },
-    master: { label: "Master Trainers", icon: "👑", color: "#ec4899", count: true },
+    master: { label: "Master Trainers", icon: "👑", color: "#facc15", count: true },
     gym: { label: "Gyms & Bosses", icon: "🏆", color: "#f97316", count: true },
     pokemon: { label: "Gift & Static Pokémon", icon: "⭐", color: "#10b981", count: true },
     npc: { label: "NPCs, Shops & Tutors", icon: "💬", color: "#06b6d4", count: false },
