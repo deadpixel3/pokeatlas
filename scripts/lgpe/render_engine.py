@@ -2,6 +2,7 @@
 
 import ctypes
 import glob
+import math
 import os
 import struct
 import subprocess
@@ -64,6 +65,124 @@ def _load_raster_lib():
         ctypes.c_int, ctypes.c_float,
     ]
     return lib
+
+
+def _fnv1a_64(s: str) -> int:
+    h = 0xCBF29CE484222645
+    for ch in s.encode("utf-8"):
+        h = ((h ^ ch) * 0x00000100000001B3) & 0xFFFFFFFFFFFFFFFF
+    return h
+
+
+def read_gfpak_indexed(path):
+    """Unpack a GFLXPACK (.gfpak) archive as dict[fnv1a_64_hash -> decompressed_bytes]."""
+    with open(path, "rb") as f:
+        data = f.read()
+    if len(data) < 48 or data[:8] != b"GFLXPACK":
+        return {}
+    ver, reloc, fcnt, foldercnt, ptr_ft, ptr_hp = struct.unpack_from("<IIIIQQ", data, 8)
+    out = {}
+    for i in range(fcnt):
+        h = struct.unpack_from("<Q", data, ptr_hp + i * 8)[0]
+        lvl, ctype, sz_dec, sz_cmp, pad, off = struct.unpack_from("<HBxIIIQ", data, ptr_ft + i * 24)
+        raw = data[off : off + sz_cmp]
+        if ctype == 0:
+            dec = raw
+        elif ctype == 1:
+            dec = zlib.decompress(raw)
+        elif ctype == 2:
+            dec = lz4.block.decompress(raw, uncompressed_size=sz_dec)
+        else:
+            continue
+        out[h] = dec
+    return out
+
+
+def parse_gfbcol_cells(col_path: Path, step: float = 100.0):
+    """Extract (cx, cy, cz) grid cell centers covered by a .gfbcol FlatBuffer polygon mesh."""
+    dec = col_path.read_bytes()
+    if len(dec) < 24:
+        return []
+
+    def _u16(o): return struct.unpack_from("<H", dec, o)[0]
+    def _u32(o): return struct.unpack_from("<I", dec, o)[0]
+    def _i32(o): return struct.unpack_from("<i", dec, o)[0]
+    def _ref(o): return o + _u32(o)
+    def _field(tbl, idx):
+        vt = tbl - _i32(tbl)
+        vsz = _u16(vt)
+        off = 4 + idx * 2
+        if off >= vsz:
+            return None
+        fo = _u16(vt + off)
+        return (tbl + fo) if fo else None
+    def _vec(fp):
+        v = _ref(fp)
+        return _u32(v), v + 4
+
+    root = _u32(0)
+    f_meshes = _field(root, 2)
+    if not f_meshes:
+        return []
+    mcnt, mbase = _vec(f_meshes)
+    tris_pts = []
+    for mi in range(mcnt):
+        m = _ref(mbase + mi * 4)
+        f_verts = _field(m, 2)
+        f_subs = _field(m, 0)
+        if not f_verts or not f_subs:
+            continue
+        vblen, vbase = _vec(f_verts)
+        nverts = vblen // 16
+        if nverts == 0:
+            continue
+        verts = np.array([struct.unpack_from("<3f", dec, vbase + i * 16) for i in range(nverts)], dtype=np.float32)
+        scnt, sbase = _vec(f_subs)
+        for si in range(scnt):
+            st = _ref(sbase + si * 4)
+            fp = _field(st, 1)
+            if not fp:
+                continue
+            icnt, ibase = _vec(fp)
+            if icnt < 3:
+                continue
+            idx = np.frombuffer(dec, dtype=np.uint16, count=icnt, offset=ibase).reshape(-1, 3)
+            tris_pts.append(verts[idx])
+    if not tris_pts:
+        return []
+
+    all_tris = np.concatenate(tris_pts, axis=0)
+    minx, minz = float(all_tris[:, :, 0].min()), float(all_tris[:, :, 2].min())
+    maxx, maxz = float(all_tris[:, :, 0].max()), float(all_tris[:, :, 2].max())
+    if maxx - minx < step * 0.6 and maxz - minz < step * 0.6:
+        c = all_tris.reshape(-1, 3).mean(axis=0)
+        return [(float(c[0]), float(c[1]), float(c[2]))]
+
+    xs = np.arange(minx + step * 0.5, maxx, step)
+    zs = np.arange(minz + step * 0.5, maxz, step)
+    ax, az = all_tris[:, 0, 0], all_tris[:, 0, 2]
+    bx, bz = all_tris[:, 1, 0], all_tris[:, 1, 2]
+    cx, cz = all_tris[:, 2, 0], all_tris[:, 2, 2]
+    v0x, v0z = cx - ax, cz - az
+    v1x, v1z = bx - ax, bz - az
+    d00 = v0x * v0x + v0z * v0z
+    d01 = v0x * v1x + v0z * v1z
+    d11 = v1x * v1x + v1z * v1z
+    denom = d00 * d11 - d01 * d01
+    valid = np.abs(denom) > 1e-4
+    safe_denom = np.where(valid, denom, 1.0)
+    centers = []
+    for px in xs:
+        for pz in zs:
+            v2x, v2z = px - ax, pz - az
+            d20 = v2x * v0x + v2z * v0z
+            d21 = v2x * v1x + v2z * v1z
+            u = np.where(valid, (d11 * d20 - d01 * d21) / safe_denom, -1.0)
+            v = np.where(valid, (d00 * d21 - d01 * d20) / safe_denom, -1.0)
+            hit = np.where(valid & (u >= -0.02) & (v >= -0.02) & (u + v <= 1.02))[0]
+            if len(hit) > 0:
+                centers.append((float(px), float(all_tris[hit[0], :, 1].mean()), float(pz)))
+    return centers
 
 
 def read_gfpak(path):
@@ -220,7 +339,9 @@ class LgpeRenderer:
         self.lib = _load_raster_lib()
         self._tex_cache = {}  # pak_name -> dict[name -> ndarray]
         self._synth_cache = {}  # cache key -> synthesized RGBA ndarray
-        self._bmdl_cache = {}  # buildmodel relpath -> parsed mesh list
+        self._bmdl_cache = {}  # buildmodel relpath -> raw gfbmdl bytes
+        self._col_cache = {}  # col relpath -> list[(cx, cy, cz)]
+        self._bmdl_pak = read_gfpak_indexed(self.romfs / "archive" / "field" / "buildmodel.gfpak")
         self.build_texs = self.load_tex_pak("buildmodel")
 
     def load_tex_pak(self, area_name: str) -> dict:
@@ -582,24 +703,59 @@ class LgpeRenderer:
                     pass_mode, float(z_bias),
                 )
 
-    def render_buildmodel_prop(self, rel_path: str, area_texs: dict, canvas, zbuf, ox, oy, scale, world_dx, world_dy, world_dz, transform_9):
-        """Render a placed buildmodel prop (tall grass, cut tree, flowers) onto the map."""
+    def _get_buildmodel_buf(self, rel_path: str):
+        buf = self._bmdl_cache.get(rel_path)
+        if buf is not None:
+            return buf
+        buf = self._bmdl_pak.get(_fnv1a_64(rel_path))
+        if buf is None:
+            fname = os.path.basename(rel_path)
+            full = self.romfs / "field" / "model" / "buildmodel" / fname
+            if full.exists():
+                buf = full.read_bytes()
+        if buf is not None:
+            self._bmdl_cache[rel_path] = buf
+        return buf
+
+    def _get_col_cells(self, col_path: str):
+        if col_path in self._col_cache:
+            return self._col_cache[col_path]
+        full = self.romfs.parent / col_path
+        cells = parse_gfbcol_cells(full) if full.exists() else []
+        self._col_cache[col_path] = cells
+        return cells
+
+    def render_buildmodel_prop(self, rel_path: str, area_texs: dict, canvas, zbuf, ox, oy, scale, world_dx, world_dy, world_dz, transform_9, col_path: str = ""):
+        """Render a placed buildmodel prop (tall grass patch, cut tree, boulder, flowers) onto the map."""
         if not rel_path.endswith(".gfbmdl"):
             return
-        fname = os.path.basename(rel_path)
-        full = self.romfs / "field" / "model" / "buildmodel" / fname
-        if not full.exists():
-            return
-        buf = self._bmdl_cache.get(fname)
+        buf = self._get_buildmodel_buf(rel_path)
         if buf is None:
-            buf = full.read_bytes()
-            self._bmdl_cache[fname] = buf
+            return
         tx, ty, tz, rx, ry, rz, sx, sy, sz = transform_9
-        M = _make_euler_mat(tx, ty, tz, rx, ry, rz, sx, sy, sz)
+        M_parent = _make_euler_mat(
+            tx, ty, tz,
+            math.radians(rx), math.radians(ry), math.radians(rz),
+            sx, sy, sz,
+        )
+        if col_path and "enc_grass" in rel_path:
+            cells = self._get_col_cells(col_path)
+            if cells:
+                for cx, cy, cz in cells:
+                    p_w = M_parent @ np.array([cx, cy, cz, 1.0], dtype=np.float32)
+                    # Deterministic 90-deg rotation per tile breaks repeating grid look while staying exact
+                    rot_y = (int(round(cx * 0.07 + cz * 0.13)) & 3) * (math.pi * 0.5)
+                    M = _make_euler_mat(float(p_w[0]), float(p_w[1]), float(p_w[2]), 0.0, rot_y, 0.0, 1.08, 1.08, 1.08)
+                    self.render_gfbmdl(
+                        buf, area_texs, canvas, zbuf, ox, oy, scale,
+                        world_dx=world_dx, world_dy=world_dy, world_dz=world_dz,
+                        extra_mat=M,
+                    )
+                return
         self.render_gfbmdl(
             buf, area_texs, canvas, zbuf, ox, oy, scale,
             world_dx=world_dx, world_dy=world_dy, world_dz=world_dz,
-            extra_mat=M,
+            extra_mat=M_parent,
         )
 
     def load_area_models(self, area_name: str):
@@ -623,7 +779,7 @@ class LgpeRenderer:
         bb = m.Bounding()
         return (bb.MinX(), bb.MinY(), bb.MinZ(), bb.MaxX(), bb.MaxY(), bb.MaxZ())
 
-    def render_single_model_image(self, area_name: str, buf: bytes, scale: float = SCALE_INTERIOR, pad: int = 24, is_interior: bool = True):
+    def render_single_model_image(self, area_name: str, buf: bytes, scale: float = SCALE_INTERIOR, pad: int = 24, is_interior: bool = True, props=None):
         """Render a single interior/dungeon GFBMDL into a cropped RGBA PIL Image and return (img, ox, oy, scale)."""
         area_texs = self.load_tex_pak(area_name)
         minx, miny, minz, maxx, maxy, maxz = self.get_model_bounds(buf)
@@ -684,6 +840,14 @@ class LgpeRenderer:
         canvas = np.zeros((ch, cw, 4), dtype=np.uint8)
         zbuf = np.full((ch, cw), -1e9, dtype=np.float32)
         self.render_gfbmdl(buf, area_texs, canvas, zbuf, ox, oy, scale, is_interior=is_interior)
+        if props:
+            for item in props:
+                if len(item) == 3:
+                    mdl, col, tf9 = item
+                else:
+                    mdl, tf9 = item
+                    col = ""
+                self.render_buildmodel_prop(mdl, area_texs, canvas, zbuf, ox, oy, scale, 0.0, 0.0, 0.0, tf9, col_path=col)
 
         # Auto-crop transparent padding while tracking ox/oy shift
         nz = np.where(canvas[:, :, 3] > 0)

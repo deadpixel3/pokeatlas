@@ -9,7 +9,7 @@
     frlg: { id: "frlg", label: "FireRed & LeafGreen", short: "FRLG", files: ["map", "dex", "guide"], dataVer: "37", accent: "#f97316", gen: 3 },
     emerald: { id: "emerald", label: "Emerald", short: "Emerald", files: ["map", "dex", "guide"], dataVer: "39", accent: "#10b981", gen: 3 },
     hgss: { id: "hgss", label: "HeartGold & SoulSilver", short: "HGSS", files: ["map", "dex", "guide"], dataVer: "39", accent: "#eab308", gen: 4 },
-    lgpe: { id: "lgpe", label: "Let's Go, Pikachu! & Eevee!", short: "LGPE", files: ["map", "dex", "guide"], dataVer: "43", accent: "#facc15", gen: 7 },
+    lgpe: { id: "lgpe", label: "Let's Go, Pikachu! & Eevee!", short: "LGPE", files: ["map", "dex", "guide"], dataVer: "45", accent: "#facc15", gen: 7 },
   };
 
   PX.VER_LABELS = { FR: "FireRed", LG: "LeafGreen", HG: "HeartGold", SS: "SoulSilver", LGP: "Pikachu", LGE: "Eevee" };
@@ -44,14 +44,17 @@
     land_morn: "🌅 Morning Grass",
     land_day: "☀️ Day Grass",
     land_nite: "🌙 Night Grass",
+    rare: "✨ Rare Spawns (Lure / Catch Combo)",
     water: "🌊 Surfing",
+    rare_water: "✨ Rare Water Spawns (Lure / Catch Combo)",
+    sky: "☁️ Sky (Post-Game Flying)",
+    rare_sky: "✨ Rare Sky Spawns (Post-Game · Lure / Combo)",
     rock_smash: "🪨 Rock Smash",
     headbutt: "🌳 Headbutt Trees",
     old_rod: "🎣 Old Rod",
     good_rod: "🎣 Good Rod",
     super_rod: "🎣 Super Rod",
     special_fishing: "🎣 Special Fishing (6 tiles)",
-    sky: "☁️ Flying / Sky",
   };
 
   PX.TYPE_COLORS = {
@@ -107,7 +110,7 @@
           for (const [method, slots] of Object.entries(tbl || {})) {
             for (const s of slots) {
               const k = PX.norm(s.species);
-              (d.avail[k] = d.avail[k] || []).push({ zoneId: z.id, zoneName: z.name, layer: L.id, method, ver, min: s.min, max: s.max, rate: s.rate });
+              (d.avail[k] = d.avail[k] || []).push({ zoneId: z.id, zoneName: z.name, layer: L.id, method, ver, min: s.min, max: s.max, rate: s.rate, rateLabel: s.rateLabel, lure: !!s.lure });
             }
           }
         }
@@ -409,7 +412,7 @@
     const enc = z.encounters || {};
     const versions = Object.keys(enc);
     const multi = versions.length > 1;
-    const order = ["land", "land_morn", "land_day", "land_nite", "water", "rock_smash", "headbutt", "old_rod", "good_rod", "super_rod", "special_fishing"];
+    const order = ["land", "land_morn", "land_day", "land_nite", "rare", "water", "rare_water", "sky", "rare_sky", "rock_smash", "headbutt", "old_rod", "good_rod", "super_rod", "special_fishing"];
     const showVers = multi && ver === "BOTH" ? versions : multi ? [ver] : versions;
     let html = "";
     for (const method of order) {
@@ -422,29 +425,37 @@
         }
       }
       if (!rows.size) continue;
+      const isRareGroup = method === "rare" || method === "rare_water" || method === "rare_sky";
       const list = [...rows.values()].sort((a, b) => {
         const ra = Math.max(...Object.values(a.per).map((s) => s.rate));
         const rb = Math.max(...Object.values(b.per).map((s) => s.rate));
         return rb - ra;
       });
-      html += `<div class="enc-group"><div class="enc-group-title">${PX.ENC_LABELS[method] || method}</div>
+      html += `<div class="enc-group${isRareGroup ? " is-rare" : ""}"><div class="enc-group-title">${PX.ENC_LABELS[method] || method}</div>
         <div class="enc-list">${list
           .map((r) => {
             const ss = Object.values(r.per);
             const mn = Math.min(...ss.map((s) => s.min));
             const mx = Math.max(...ss.map((s) => s.max));
-            const rates = showVers.map((v) => (r.per[v] ? r.per[v].rate : null));
-            const uniq = [...new Set(rates.filter((x) => x !== null))];
-            const rateStr = uniq.length === 1 ? `${uniq[0]}%` : rates.map((x) => (x === null ? "—" : x + "%")).join(" / ");
+            const hasLure = ss.some((s) => s.lure);
+            const rateLabels = showVers.map((v) => (r.per[v] ? (r.per[v].rateLabel || `${r.per[v].rate}%`) : null));
+            const uniqLabels = [...new Set(rateLabels.filter((x) => x !== null))];
+            const rateStr = uniqLabels.length === 1 ? uniqLabels[0] : rateLabels.map((x) => (x === null ? "—" : x)).join(" / ");
+            const maxRate = Math.max(...ss.map((s) => s.rate || 0));
+            const lureBadge = isRareGroup
+              ? `<span class="lure-pill rare" title="Rare Spawn — use a Lure and/or Catch Combo">🧪 Lure / Combo</span>`
+              : hasLure
+              ? `<span class="lure-pill" title="1% rare slot — Lure boosts spawn rate">🧪 Lure</span>`
+              : "";
             const pills =
               multi && ver === "BOTH"
                 ? `<span class="ver-pills">${versions.map((v) => `<span class="ver-pill ${v.toLowerCase()} ${r.per[v] ? "on" : "off"}">${v}</span>`).join("")}</span>`
                 : "";
             return `<a href="#" class="enc-row dex-link" data-species="${PX.esc(r.species)}">
               ${PX.pokeIcon(r.species)}
-              <span class="enc-name"><span class="enc-title"><span class="enc-sp">${PX.esc(r.species)}</span><span class="enc-types">${PX.typeBadges(r.species)}</span></span>${PX.weakOf(r.species, { tag: "span" })}</span>
+              <span class="enc-name"><span class="enc-title"><span class="enc-sp">${PX.esc(r.species)}</span><span class="enc-types">${PX.typeBadges(r.species)}</span>${lureBadge}</span>${PX.weakOf(r.species, { tag: "span" })}</span>
               <span class="enc-meta">
-                <span class="enc-rate"><span class="rate-bar" style="--r:${Math.min(100, uniq[0] || 0)}%"></span>${rateStr}</span>
+                <span class="enc-rate${isRareGroup ? " rare-rate" : ""}"><span class="rate-bar" style="--r:${Math.min(100, maxRate)}%"></span>${PX.esc(rateStr)}</span>
                 <span class="enc-sub"><span class="enc-lv">Lv. ${mn === mx ? mn : mn + "–" + mx}</span>${pills}</span>
               </span>
             </a>`;

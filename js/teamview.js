@@ -155,7 +155,7 @@
   PX.findBossMarker = (b, ch) => {
     const d = PX.state.data;
     const nm = PX.norm(b.name);
-    const cands = d.map.markers.filter((m) => m.party && m.party.length && PX.norm(m.title).includes(nm) && ["gym", "trainer"].includes(m.category));
+    const cands = d.map.markers.filter((m) => m.party && m.party.length && PX.norm(m.title).includes(nm) && ["gym", "trainer", "master"].includes(m.category));
     if (!cands.length) return null;
     // first-time team unless the guide names a rematch explicitly
     if (!/rematch/i.test(b.name)) {

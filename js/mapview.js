@@ -585,8 +585,8 @@
     $("layer-select").value = L_.id;
     if (MV.baseLayer) MV.map.removeLayer(MV.baseLayer);
     const bounds = L.latLngBounds(ll(0, 0), ll(L_.width, L_.height));
+    const dv = PX.GAMES[PX.state.game]?.dataVer;
     if (L_.tiles) {
-      const dv = PX.GAMES[PX.state.game]?.dataVer;
       const tileUrl = dv ? `${L_.tiles.url}?v=${dv}` : L_.tiles.url;
       MV.baseLayer = new FastTileLayer(tileUrl, {
         tileSize: L_.tiles.size,
@@ -603,7 +603,8 @@
         className: "pixel-tiles",
       });
     } else {
-      MV.baseLayer = L.imageOverlay(L_.image, bounds, { className: "pixel-tiles" });
+      const imgUrl = dv ? `${L_.image}?v=${dv}` : L_.image;
+      MV.baseLayer = L.imageOverlay(imgUrl, bounds, { className: "pixel-tiles" });
     }
     MV.baseLayer.addTo(MV.map);
     MV.map.setMaxBounds(bounds.pad(0.35));
@@ -779,12 +780,19 @@
     return { c: { ...c, icon: fallbackIcon }, img: PX.assetUrl(img) };
   }
 
+  function isPortalMarker(m) {
+    return m.category === "location" && m.targetPoint && m.targetPoint.layer && m.targetPoint.layer !== m.layer;
+  }
+
+  function isExitPortal(m) {
+    return isPortalMarker(m) && (m.sub === "Exit" || /^Exit\b/i.test(m.title));
+  }
+
   function makeIcon(m) {
     const { c, img } = markerVisual(m);
     const found = PX.isFound(m.id);
-    const isPortal = m.category === "location" && m.targetPoint && m.targetPoint.layer && m.targetPoint.layer !== m.layer;
-    if (isPortal) {
-      const isExit = m.sub === "Exit" || /^Exit\b/i.test(m.title);
+    if (isPortalMarker(m)) {
+      const isExit = isExitPortal(m);
       const rawName = (m.targetPoint && m.targetPoint.name) || m.title.replace(/^(Entrance:\s*|Exit to\s*)/i, "");
       const shortName = rawName.replace(/\s*\([^)]*\)$/, "").replace(/ City Gym$/, " Gym").replace(/ Island Gym$/, " Gym");
       const iconChar = isExit ? "↩" : /Cave|Moon|Tunnel|Victory|Seafoam/i.test(rawName) ? "⛰️" : /Forest/i.test(rawName) ? "🌲" : /Gym|Dojo/i.test(rawName) ? "🏛️" : "🚪";
@@ -857,7 +865,8 @@
   }
 
   function createDomMarker(m) {
-    const lm = L.marker(ll(m.x, m.y), { icon: makeIcon(m), riseOnHover: !TOUCH, keyboard: false });
+    const zIndexOffset = isPortalMarker(m) ? 300 : m.category === "gym" ? 200 : m.category === "master" ? 100 : 0;
+    const lm = L.marker(ll(m.x, m.y), { icon: makeIcon(m), riseOnHover: !TOUCH, keyboard: false, zIndexOffset });
     lm._m = m;
     lm._isCanvas = false;
     bindMarkerEvents(lm, m);
@@ -912,17 +921,19 @@
       for (const id of Object.keys(MV.leafletMarkers)) {
         const lm = MV.leafletMarkers[id];
         const m = lm._m;
-        if (!m || (far && m.category === "location") || (id !== MV.selectedId && !inRect(m.x, m.y, keepRect))) {
+        const hideFarLoc = far && m && m.category === "location" && (!isPortalMarker(m) || isExitPortal(m));
+        if (!m || hideFarLoc || (id !== MV.selectedId && !inRect(m.x, m.y, keepRect))) {
           MV.markerLayer.removeLayer(lm);
           delete MV.leafletMarkers[id];
         }
       }
     }
     for (const m of MV.activeMarkers) {
-      if (far && m.category === "location") continue;
+      const keepPortalFar = isPortalMarker(m) && !isExitPortal(m);
+      if (far && m.category === "location" && !keepPortalFar) continue;
       if (MV.leafletMarkers[m.id]) continue;
       if (m.id !== MV.selectedId && !inRect(m.x, m.y, addRect)) continue;
-      const lm = far && m.category !== "gym" ? createCanvasMarker(m) : createDomMarker(m);
+      const lm = far && m.category !== "gym" && !keepPortalFar ? createCanvasMarker(m) : createDomMarker(m);
       lm.addTo(MV.markerLayer);
       MV.leafletMarkers[m.id] = lm;
       if (m.id === MV.selectedId) needHighlight = true;

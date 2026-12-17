@@ -364,14 +364,64 @@ def fb_triple_xyz(b, tbl):
     return tuple(vals)
 
 
+# LGPE Rare Spawns (hardcoded outside encount_data_*.bin; boosted by Lure & Catch Combo)
+RARE_LAND_SPAWNS = {
+    "forest001": ["Bulbasaur"],
+    "road003": ["Charmander"],
+    "road004_2": ["Charmander"],
+    "r010d0101": ["Charmander"],
+    "r010d0102": ["Charmander"],
+    "road024": ["Squirtle"],
+    "road025": ["Squirtle"],
+    "r020d0101": ["Squirtle"],
+    "r020d0102": ["Squirtle"],
+    "r020d0103": ["Squirtle"],
+    "r020d0104_1": ["Squirtle"],
+    "r020d0104_2": ["Squirtle"],
+    "r020d0105_1": ["Squirtle"],
+    "r020d0105_2": ["Squirtle"],
+    "road007": ["Porygon"],
+    "r023d0102": ["Hitmonlee"],
+    "r023d0103": ["Hitmonchan"],
+    "t004d0101": ["Snorlax"],
+    "t004d0102": ["Snorlax"],
+    "t004d0103": ["Snorlax"],
+    **{
+        z: ["Chansey"]
+        for z in (
+            "road005", "road006", "road008", "road009", "road010_2",
+            "road011_1", "road012", "road013", "road014", "road015_1",
+            "road016_2", "road017", "road018_2", "road021", "road023",
+            "r011d0101", "r004d0101", "r004d0102", "r004d0103",
+            "t005r0303", "t005r0304", "t005r0305", "t005r0306",
+            "r010r0101", "t009r0201", "t009r0202", "t009r0203", "t009r0204",
+            "r023d0101",
+        )
+    },
+}
+RARE_WATER_SPAWNS = {
+    "road019": ["Lapras"],
+    "road020": ["Lapras"],
+    "road020_2": ["Lapras"],
+}
+RARE_SKY_ROUTES = {
+    "road001", "road002_1", "road002_2", "road003", "road004_1", "road004_2",
+    "road006", "road007", "road008", "road009", "road010_1", "road010_2",
+    "road011_1", "road011_2", "road012", "road013", "road014", "road015_1",
+    "road015_2", "road016_1", "road016_2", "road017", "road018_1", "road018_2",
+    "road019", "road020", "road020_2", "road021", "road022", "road023",
+    "road024", "road025",
+}
+
+
 def parse_encounters(path: Path, zone_by_hash: dict, mon_names: list) -> dict:
-    """Return zone_name -> {land: [...], water: [...], sky: [...]}."""
+    """Return zone_name -> {land, rare, water, rare_water, sky, rare_sky}."""
     b = path.read_bytes()
     root = fb_u32(b, 0)
     n, base = fb_vec(b, fb_field(b, root, 0))
     out = {}
 
-    def read_table(et, f_allow, f_min, f_max, f_slots):
+    def read_table(et, f_allow, f_min, f_max, f_slots, mark_lure_1pct=False):
         p_allow = fb_field(b, et, f_allow)
         if p_allow is not None and b[p_allow] == 0:
             return []
@@ -394,7 +444,12 @@ def parse_encounters(path: Path, zone_by_hash: dict, mon_names: list) -> dict:
                 merged[sname]["rate"] += prob
             else:
                 merged[sname] = {"species": sname, "min": lv_min, "max": lv_max, "rate": prob}
-        return sorted(merged.values(), key=lambda x: (-x["rate"], x["species"]))
+        rows = sorted(merged.values(), key=lambda x: (-x["rate"], x["species"]))
+        if mark_lure_1pct:
+            for r in rows:
+                if r["rate"] <= 1:
+                    r["lure"] = True
+        return rows
 
     for i in range(n):
         et = fb_ref(b, base + i * 4)
@@ -404,15 +459,60 @@ def parse_encounters(path: Path, zone_by_hash: dict, mon_names: list) -> dict:
             continue
         zname = zinfo[1]
         tbl = {}
-        land = read_table(et, 3, 7, 8, 10)
-        water = read_table(et, 11, 15, 16, 18)
-        sky = read_table(et, 34, 38, 39, 41)
+        land = read_table(et, 3, 7, 8, 10, mark_lure_1pct=True)
+        water = read_table(et, 11, 15, 16, 18, mark_lure_1pct=True)
+        sky = read_table(et, 34, 38, 39, 41, mark_lure_1pct=False)
         if land:
             tbl["land"] = land
+        if zname in RARE_LAND_SPAWNS and land:
+            mn, mx = land[0]["min"], land[0]["max"]
+            tbl["rare"] = [
+                {
+                    "species": sp,
+                    "min": mn,
+                    "max": mx,
+                    "rate": 0.5,
+                    "rateLabel": "Rare",
+                    "lure": True,
+                    "note": "Rare Spawn (0.5% base): use a Lure and/or build a Catch Combo (11+ boosts chance to 50%).",
+                }
+                for sp in RARE_LAND_SPAWNS[zname]
+            ]
         if water:
             tbl["water"] = water
+        if zname in RARE_WATER_SPAWNS and water:
+            mn, mx = water[0]["min"], water[0]["max"]
+            tbl["rare_water"] = [
+                {
+                    "species": sp,
+                    "min": mn,
+                    "max": mx,
+                    "rate": 0.5,
+                    "rateLabel": "Rare",
+                    "lure": True,
+                    "note": "Rare Water Spawn (0.5% base): use a Lure and/or build a Catch Combo (11+ boosts chance to 50%).",
+                }
+                for sp in RARE_WATER_SPAWNS[zname]
+            ]
         if sky:
             tbl["sky"] = sky
+        if zname in RARE_SKY_ROUTES and sky:
+            mn, mx = sky[0]["min"], sky[0]["max"]
+            tbl["rare_sky"] = [
+                {
+                    "species": "Charizard",
+                    "min": mn,
+                    "max": mx,
+                    "rate": 0.5,
+                    "rateLabel": "Rare",
+                    "lure": True,
+                    "note": "Post-game Sky Rare Spawns (after becoming Champion, fly high on Charizard/Dragonite/Aerodactyl). Lure + Catch Combo (11+) boosts Charizard & Dragonite; Articuno/Zapdos/Moltres are 1/2,000 after catching them statically (Lures give 2 rolls).",
+                },
+                {"species": "Dragonite", "min": mn, "max": mx, "rate": 0.5, "rateLabel": "Rare", "lure": True},
+                {"species": "Articuno", "min": mn, "max": mx, "rate": 0.05, "rateLabel": "1/2000", "lure": True},
+                {"species": "Zapdos", "min": mn, "max": mx, "rate": 0.05, "rateLabel": "1/2000", "lure": True},
+                {"species": "Moltres", "min": mn, "max": mx, "rate": 0.05, "rateLabel": "1/2000", "lure": True},
+            ]
         if tbl:
             out[zname] = tbl
     return out
@@ -540,7 +640,7 @@ def load_placements(area_by_hash, zone_by_hash, item_hmap, reaction_items, tr_by
                     if p_xyz and p_mdl:
                         mdl = fb_str(dec, p_mdl)
                         if any(tag in mdl for tag in ("iaigiri_tree", "rock", "boulder")):
-                            props.append((mdl, fb_triple_xyz(dec, fb_ref(dec, p_xyz))))
+                            props.append((mdl, "", fb_triple_xyz(dec, fb_ref(dec, p_xyz))))
 
             # field[4]: warps
             fp = fb_field(dec, ztbl, 4)
@@ -563,11 +663,13 @@ def load_placements(area_by_hash, zone_by_hash, item_hmap, reaction_items, tr_by
                 for k in range(cnt):
                     sub = fb_ref(dec, fb_field(dec, fb_ref(dec, base + k * 4), 0))
                     p_xyz = fb_field(dec, sub, 0)
+                    p_col = fb_field(dec, sub, 1)
                     p_mdl = fb_field(dec, sub, 2)
                     if p_xyz and p_mdl:
                         mdl = fb_str(dec, p_mdl)
+                        col = fb_str(dec, p_col) if p_col else ""
                         if any(tag in mdl for tag in ("enc_grass", "flowers")):
-                            props.append((mdl, fb_triple_xyz(dec, fb_ref(dec, p_xyz))))
+                            props.append((mdl, col, fb_triple_xyz(dec, fb_ref(dec, p_xyz))))
 
             # field[11]: hidden items (partner tail spots / bushes / Cerulean Cave spots)
             fp = fb_field(dec, ztbl, 11)
@@ -834,8 +936,8 @@ def main():
                     bx1, by1 = world_to_ow(area, mxx, 0, mxz)
                     ow_zone_bounds[zkey] = (max(0, bx0), max(0, by0), min(ow_w, bx1), min(ow_h, by1), area)
             for zobj in placements.get(area, []):
-                for mdl, tf9 in zobj["props"]:
-                    renderer.render_buildmodel_prop(mdl, at, ow_canvas, ow_zbuf, ow_ox, ow_oy, SCALE_OW, dx, 0.0, dz, tf9)
+                for mdl, col, tf9 in zobj["props"]:
+                    renderer.render_buildmodel_prop(mdl, at, ow_canvas, ow_zbuf, ow_ox, ow_oy, SCALE_OW, dx, 0.0, dz, tf9, col_path=col)
             print(f"  [{time.time()-t0:.1f}s] Rendered {area} ({len(models)} terrain models)")
 
         bg_ow = np.full((ow_h, ow_w, 4), [15, 23, 42, 255], dtype=np.uint8)
@@ -867,18 +969,14 @@ def main():
                 zkey = mname[:-3] if mname.endswith("_00") else mname
                 if filt and filt not in zkey:
                     continue
-                img, ox, oy, used_sc = renderer.render_single_model_image(area, buf, scale=sc, pad=20, is_interior=is_int)
-                # Render tall grass inside Viridian Forest too!
+                zone_props = None
                 if area == "forest":
-                    c_arr = np.array(img)
-                    zb_tmp = np.full(c_arr.shape[:2], -1e9, dtype=np.float32)
-                    # seed zbuf so grass draws on top of ground
-                    at_f = renderer.load_tex_pak("forest")
-                    for zobj in placements.get("forest", []):
-                        for mdl, tf9 in zobj["props"]:
-                            if "enc_grass" in mdl:
-                                renderer.render_buildmodel_prop(mdl, at_f, c_arr, zb_tmp, ox, oy, used_sc, 0, 0, 0, tf9)
-                    img = Image.fromarray(c_arr)
+                    zone_props = [p for zobj in placements.get("forest", []) for p in zobj["props"]]
+                else:
+                    matched = [p for zobj in placements.get(area, []) if zobj["zone"] == zkey for p in zobj["props"]]
+                    if matched:
+                        zone_props = matched
+                img, ox, oy, used_sc = renderer.render_single_model_image(area, buf, scale=sc, pad=20, is_interior=is_int, props=zone_props)
                 lbl = ZONE_NAMES.get(zkey) or AREA_DISPLAY_NAMES.get(area, zkey)
                 cards.append((area, zkey, lbl, img, ox, oy, used_sc))
                 area_first_zone.setdefault(area, zkey)
