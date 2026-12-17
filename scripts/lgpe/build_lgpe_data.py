@@ -1584,6 +1584,41 @@ def main():
             m["ver"] = ver
         add_marker(m)
 
+    # Scripted Gym & Dungeon Trainers (triggered by scripts/events instead of placement field[15])
+    scripted_trainers = [
+        # Cerulean City Gym — the 3 Sensational Sisters on the pool walkway
+        (408, "dungeons", "t004gym01", None, 0.72, 0, "Cerulean Gym Trainer #1 (Sensational Sister)."),
+        (409, "dungeons", "t004gym01", None, 0.56, 36, "Cerulean Gym Trainer #2 (Sensational Sister)."),
+        (410, "dungeons", "t004gym01", None, 0.39, -36, "Cerulean Gym Trainer #3 (Sensational Sister)."),
+        # Cinnabar Island Gym — Quiz Show Trainers
+        (333, "dungeons", "t009gym01", None, 0.72, -52, "Cinnabar Gym Quiz Trainer (battles if you answer incorrectly)."),
+        (334, "dungeons", "t009gym01", None, 0.72, 52, "Cinnabar Gym Quiz Trainer (battles if you answer incorrectly)."),
+        (337, "dungeons", "t009gym01", None, 0.54, -52, "Cinnabar Gym Quiz Trainer (battles if you answer incorrectly)."),
+        (338, "dungeons", "t009gym01", None, 0.54, 52, "Cinnabar Gym Quiz Trainer (battles if you answer incorrectly)."),
+        # Mt. Moon B2F — Fossil Guardian
+        (6,   "dungeons", "r004d0103", None, 0.45, -48, "Guards the Helix Fossil and Dome Fossil in Mt. Moon B2F."),
+    ]
+    for tid, layer, zkey, ver, dy_f, dx_off, det in scripted_trainers:
+        tr = trainers.get(tid)
+        if not tr or not tr["party"] or zkey not in dungeon_transform:
+            continue
+        _, _, _, _, bx, by, bw, bh = dungeon_transform[zkey]
+        m = {
+            "id": f"{zkey}:tr:script:{tid}",
+            "layer": layer,
+            "category": "trainer",
+            "title": tr["title"],
+            "map": ZONE_NAMES.get(zkey, zkey),
+            "x": bx + bw // 2 + dx_off,
+            "y": int(by + bh * dy_f),
+            "double": tr["double"],
+            "party": tr["party"],
+            "details": det,
+        }
+        if ver:
+            m["ver"] = ver
+        add_marker(m)
+
     # Combine Jessie & James double battles
     jj_battles = [
         (7, 8,   "dungeons", "r004d0103", "Team Rocket Jessie & James (Mt. Moon)", "Double battle in Mt. Moon B2F right before choosing your Fossil."),
