@@ -297,22 +297,20 @@ DUNGEON_SECTIONS = [
     ("Mt. Moon", [("r004d01", None, 0.18)]),
     ("Diglett's Cave & Underground Paths", [("r011d01", None, 0.18), ("com_chika", None, 0.22)]),
     ("Rock Tunnel & Power Plant", [("r010d01", None, 0.18), ("r010r01", None, 0.20)]),
-    ("S.S. Anne (Main Decks)", [
+    ("S.S. Anne", [
         ("t006r0302", None, 0.22), ("t006r0303", None, 0.22), ("t006r0304", None, 0.22),
         ("t006r0305", None, 0.22), ("t006r0306", None, 0.22), ("t006r0307", None, 0.24),
         ("t006r0308", None, 0.24),
-    ]),
-    ("S.S. Anne (Cabins)", [
         # 1F Cabins (left-to-right along 1F Corridor)
-        ("t006r0309", None, 0.22), ("t006r0311", None, 0.22), ("t006r0312", None, 0.22),
-        ("t006r0313", None, 0.22), ("t006r0314", None, 0.22), ("t006r0315", None, 0.22),
-        ("t006r0310", None, 0.22),
+        ("t006r0309", None, 0.18), ("t006r0311", None, 0.18), ("t006r0312", None, 0.18),
+        ("t006r0313", None, 0.18), ("t006r0314", None, 0.18), ("t006r0315", None, 0.18),
+        ("t006r0310", None, 0.18),
         # 2F Cabins (left-to-right along 2F Corridor)
-        ("t006r0316", None, 0.22), ("t006r0317", None, 0.22), ("t006r0318", None, 0.22),
-        ("t006r0319", None, 0.22), ("t006r0320", None, 0.22), ("t006r0321", None, 0.22),
+        ("t006r0316", None, 0.18), ("t006r0317", None, 0.18), ("t006r0318", None, 0.18),
+        ("t006r0319", None, 0.18), ("t006r0320", None, 0.18), ("t006r0321", None, 0.18),
         # B1F Cabins (left-to-right along B1F Corridor)
-        ("t006r0322", None, 0.22), ("t006r0323", None, 0.22), ("t006r0324", None, 0.22),
-        ("t006r0325", None, 0.22), ("t006r0326", None, 0.22),
+        ("t006r0322", None, 0.18), ("t006r0323", None, 0.18), ("t006r0324", None, 0.18),
+        ("t006r0325", None, 0.18), ("t006r0326", None, 0.18),
     ]),
     ("Team Rocket Hideout", [("t007r01", None, 0.20)]),
     ("Pokémon Tower", [("t005r03", None, 0.20)]),
@@ -1031,9 +1029,57 @@ def main():
     HEADER_H = 54
     FLOOR_H = 30
 
+    # S.S. Anne floorplan groups: (corridor_zkey, [cabin_zkeys left-to-right], gap_after_idx_or_None)
+    SS_ANNE_FLOORS = [
+        ("t006r0302", ["t006r0309", "t006r0311", "t006r0312", "t006r0313", "t006r0314", "t006r0315", "t006r0310"], 3),
+        ("t006r0303", ["t006r0316", "t006r0317", "t006r0318", "t006r0319", "t006r0320", "t006r0321"], None),
+        ("t006r0305", ["t006r0322", "t006r0323", "t006r0324", "t006r0325", "t006r0326"], None),
+    ]
+    SS_ANNE_OTHER = ["t006r0304", "t006r0306", "t006r0307", "t006r0308"]
+
     # Measure each section's compact natural box (width, height, internal card offsets)
     sec_boxes = []
     for sec_title, cards in rendered_sections:
+        if sec_title == "S.S. Anne":
+            by_z = {c[1]: c for c in cards}
+            rel_cards = []
+            ry = HEADER_H + 14
+            CAB_GAP = 14
+            COL_GAP = 48
+            CONN_H = 68
+            # Row 1: 1F, 2F, B1F stacked floorplans side-by-side (each floor's cabins docked above its corridor)
+            col_x = SEC_PAD
+            row1_bottom = ry
+            for corr_z, cab_zs, split_after in SS_ANNE_FLOORS:
+                corr_c = by_z[corr_z]
+                cab_cs = [by_z[z] for z in cab_zs if z in by_z]
+                cab_row_w = sum(c[3].width for c in cab_cs) + CAB_GAP * max(0, len(cab_cs) - 1) + (44 if split_after is not None else 0)
+                col_w = max(cab_row_w, corr_c[3].width)
+                cx = col_x + (col_w - cab_row_w) // 2
+                cab_h_max = max(c[3].height for c in cab_cs)
+                for ci, c in enumerate(cab_cs):
+                    rel_cards.append((c, cx, ry))
+                    cx += c[3].width + CAB_GAP + (44 if split_after is not None and ci == split_after else 0)
+                corr_y = ry + FLOOR_H + cab_h_max + CONN_H
+                corr_x = col_x + (col_w - corr_c[3].width) // 2
+                rel_cards.append((corr_c, corr_x, corr_y))
+                row1_bottom = max(row1_bottom, corr_y + FLOOR_H + corr_c[3].height + CARD_PAD)
+                col_x += col_w + COL_GAP
+            row1_w = col_x - COL_GAP - SEC_PAD
+            # Row 2: 3F Corridor, Deck, Kitchen, Captain's Office
+            ry2 = row1_bottom + 12
+            rx2 = SEC_PAD
+            other_cs = [by_z[z] for z in SS_ANNE_OTHER if z in by_z]
+            for c in other_cs:
+                rel_cards.append((c, rx2, ry2))
+                rx2 += c[3].width + CARD_PAD
+            row2_w = rx2 - CARD_PAD - SEC_PAD
+            row2_h = max(c[3].height for c in other_cs) + FLOOR_H + CARD_PAD
+            nat_w = max(row1_w, row2_w) + SEC_PAD * 2
+            nat_h = ry2 + row2_h + SEC_PAD // 2
+            sec_boxes.append((sec_title, nat_w, nat_h, rel_cards))
+            continue
+
         max_row_w = CANVAS_W - 4 * SEC_PAD
         rows, cur_row, cur_rw = [], [], 0
         for c in cards:
@@ -1102,7 +1148,8 @@ def main():
                 [rx - 8, ry - 4, rx + img.width + 8, ry + FLOOR_H + img.height + 8],
                 radius=10, fill=(15, 23, 42), outline=(45, 62, 86), width=1,
             )
-            draw.text((rx + 4, ry + 4), lbl, fill=(148, 163, 184), font=font_flr)
+            card_lbl = lbl.replace("S.S. Anne ", "") if (sec_title == "S.S. Anne" and "Cabin" in lbl) else lbl
+            draw.text((rx + 4, ry + 4), card_lbl, fill=(148, 163, 184), font=font_flr)
             iy = ry + FLOOR_H
             dung_img.paste(img, (rx, iy), img)
             dungeon_transform[zkey] = (rx + ox, iy + oy, sc, area, rx, iy, img.width, img.height)
@@ -1120,6 +1167,37 @@ def main():
             if enc_l:
                 z_entry["encounters"] = enc_l
             dung_zones.append(z_entry)
+
+    # Draw crisp door-to-cabin connector lines & numbered badges for S.S. Anne 1F / 2F / B1F
+    font_badge = load_font(13)
+    for corr_z, cab_zs, _ in SS_ANNE_FLOORS:
+        if corr_z not in dungeon_transform:
+            continue
+        cox, coy, csc, _, cbx, cby, cbw, cbh = dungeon_transform[corr_z]
+        warp_by_dst = {}
+        for zobj in placements.get(corr_z, []):
+            for w in zobj["warps"]:
+                warp_by_dst[w["dst"]] = w["xyz"]
+        for num, cab_z in enumerate(cab_zs, 1):
+            if cab_z not in dungeon_transform or cab_z not in warp_by_dst:
+                continue
+            _, _, _, _, kbx, kby, kbw, kbh = dungeon_transform[cab_z]
+            wx, wy, wz = warp_by_dst[cab_z]
+            # Cabin bottom door center -> Corridor exact warp door position
+            x1 = kbx + kbw // 2
+            y1 = kby + kbh + 4
+            x2 = int(round(cox + wx * csc))
+            y2 = int(round(coy + (wz - TILT * wy) * csc))
+            # Clean non-crossing elbow: drop slightly from cabin, angle to just above corridor door, drop into door
+            mid_y1 = y1 + 16
+            mid_y2 = max(mid_y1 + 8, cby - 14)
+            draw.line([(x1, y1), (x1, mid_y1), (x2, mid_y2), (x2, y2)], fill=(56, 189, 248), width=2)
+            # Numbered door badges on both cabin door and corridor door
+            label_s = str(num)
+            for bx_p, by_p in ((x1, y1 - 2), (x2, y2 - 12)):
+                r_b = 10
+                draw.ellipse([bx_p - r_b, by_p - r_b, bx_p + r_b, by_p + r_b], fill=(14, 116, 144), outline=(125, 211, 252), width=2)
+                draw.text((bx_p - (4 if num < 10 else 7), by_p - 8), label_s, fill=(255, 255, 255), font=font_badge)
 
     dung_path = OUT_MAPS / "dungeons.png"
     dung_img.save(dung_path, optimize=True)
