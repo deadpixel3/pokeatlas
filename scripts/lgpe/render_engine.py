@@ -560,7 +560,7 @@ class LgpeRenderer:
             bi = mesh_bone.get(mi, -1)
             if is_interior and 0 <= bi < len(bone_names):
                 bn = bone_names[bi]
-                if any(k in bn for k in ("combg", "ceiling", "tenjo", "roof_in", "sky")):
+                if any(k in bn for k in ("combg", "ceiling", "tenjo", "roof_in", "sky", "back_plane", "umi_plane")):
                     continue
             mesh = m.Meshes(mi)
             raw = bytes(mesh.DataAsNumpy())
@@ -779,55 +779,58 @@ class LgpeRenderer:
         bb = m.Bounding()
         return (bb.MinX(), bb.MinY(), bb.MinZ(), bb.MaxX(), bb.MaxY(), bb.MaxZ())
 
-    def render_single_model_image(self, area_name: str, buf: bytes, scale: float = SCALE_INTERIOR, pad: int = 24, is_interior: bool = True, props=None):
+    def render_single_model_image(self, area_name: str, buf: bytes, scale: float = SCALE_INTERIOR, pad: int = 24, is_interior: bool = True, props=None, world_bounds=None):
         """Render a single interior/dungeon GFBMDL into a cropped RGBA PIL Image and return (img, ox, oy, scale)."""
         area_texs = self.load_tex_pak(area_name)
-        minx, miny, minz, maxx, maxy, maxz = self.get_model_bounds(buf)
-        # Clamp runaway skybox/void bounds by scanning actual vertex positions of non-skipped meshes
-        m = Model.GetRootAsModel(buf, 0)
-        bone_mats = _compute_bone_matrices(m)
-        bone_names = [m.Bones(i).Name().decode("utf-8", "replace").lower() for i in range(m.BonesLength())]
-        mesh_bone = {m.Groups(g).MeshIndex(): m.Groups(g).BoneIndex() for g in range(m.GroupsLength())}
-        xs, ys, zs = [], [], []
-        for mi in range(m.MeshesLength()):
-            bi = mesh_bone.get(mi, -1)
-            if is_interior and 0 <= bi < len(bone_names) and any(k in bone_names[bi] for k in ("combg", "ceiling", "tenjo", "sky")):
-                continue
-            mesh = m.Meshes(mi)
-            raw = bytes(mesh.DataAsNumpy())
-            stride = 0
-            pos_off = None
-            pos_bf = None
-            for a_i in range(mesh.AttributesLength()):
-                a = mesh.Attributes(a_i)
-                bf = a.BufferFormat()
-                if bf not in _FMT_SIZES:
-                    stride = 0
-                    break
-                sz, _ = _FMT_SIZES[bf]
-                if a.VertexType() == 0:
-                    pos_off, pos_bf = stride, bf
-                stride += sz * a.ElementCount()
-            if stride == 0 or pos_off is None:
-                continue
-            nverts = len(raw) // stride
-            if nverts == 0:
-                continue
-            raw_arr = np.frombuffer(raw, dtype=np.uint8).reshape(nverts, stride)
-            if pos_bf == 0:
-                pos = raw_arr[:, pos_off : pos_off + 12].copy().view(np.float32).reshape(nverts, 3)
-            elif pos_bf == 1:
-                pos = raw_arr[:, pos_off : pos_off + 6].copy().view(np.float16).reshape(nverts, 3).astype(np.float32)
-            else:
-                continue
-            M = bone_mats[bi] if (0 <= bi < len(bone_mats)) else np.eye(4, dtype=np.float32)
-            pos_w = (pos @ M[:3, :3].T) + M[:3, 3]
-            xs.append(pos_w[:, 0]); ys.append(pos_w[:, 1]); zs.append(pos_w[:, 2])
-        if xs:
-            all_x = np.concatenate(xs); all_y = np.concatenate(ys); all_z = np.concatenate(zs)
-            minx, maxx = float(all_x.min()), float(all_x.max())
-            miny, maxy = float(all_y.min()), float(all_y.max())
-            minz, maxz = float(all_z.min()), float(all_z.max())
+        if world_bounds is not None:
+            minx, miny, minz, maxx, maxy, maxz = world_bounds
+        else:
+            minx, miny, minz, maxx, maxy, maxz = self.get_model_bounds(buf)
+            # Clamp runaway skybox/void bounds by scanning actual vertex positions of non-skipped meshes
+            m = Model.GetRootAsModel(buf, 0)
+            bone_mats = _compute_bone_matrices(m)
+            bone_names = [m.Bones(i).Name().decode("utf-8", "replace").lower() for i in range(m.BonesLength())]
+            mesh_bone = {m.Groups(g).MeshIndex(): m.Groups(g).BoneIndex() for g in range(m.GroupsLength())}
+            xs, ys, zs = [], [], []
+            for mi in range(m.MeshesLength()):
+                bi = mesh_bone.get(mi, -1)
+                if is_interior and 0 <= bi < len(bone_names) and any(k in bone_names[bi] for k in ("combg", "ceiling", "tenjo", "sky", "back_plane", "umi_plane")):
+                    continue
+                mesh = m.Meshes(mi)
+                raw = bytes(mesh.DataAsNumpy())
+                stride = 0
+                pos_off = None
+                pos_bf = None
+                for a_i in range(mesh.AttributesLength()):
+                    a = mesh.Attributes(a_i)
+                    bf = a.BufferFormat()
+                    if bf not in _FMT_SIZES:
+                        stride = 0
+                        break
+                    sz, _ = _FMT_SIZES[bf]
+                    if a.VertexType() == 0:
+                        pos_off, pos_bf = stride, bf
+                    stride += sz * a.ElementCount()
+                if stride == 0 or pos_off is None:
+                    continue
+                nverts = len(raw) // stride
+                if nverts == 0:
+                    continue
+                raw_arr = np.frombuffer(raw, dtype=np.uint8).reshape(nverts, stride)
+                if pos_bf == 0:
+                    pos = raw_arr[:, pos_off : pos_off + 12].copy().view(np.float32).reshape(nverts, 3)
+                elif pos_bf == 1:
+                    pos = raw_arr[:, pos_off : pos_off + 6].copy().view(np.float16).reshape(nverts, 3).astype(np.float32)
+                else:
+                    continue
+                M = bone_mats[bi] if (0 <= bi < len(bone_mats)) else np.eye(4, dtype=np.float32)
+                pos_w = (pos @ M[:3, :3].T) + M[:3, 3]
+                xs.append(pos_w[:, 0]); ys.append(pos_w[:, 1]); zs.append(pos_w[:, 2])
+            if xs:
+                all_x = np.concatenate(xs); all_y = np.concatenate(ys); all_z = np.concatenate(zs)
+                minx, maxx = float(all_x.min()), float(all_x.max())
+                miny, maxy = float(all_y.min()), float(all_y.max())
+                minz, maxz = float(all_z.min()), float(all_z.max())
 
         sx_min = minx * scale
         sx_max = maxx * scale

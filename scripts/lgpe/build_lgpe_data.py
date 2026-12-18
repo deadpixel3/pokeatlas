@@ -162,10 +162,29 @@ ZONE_NAMES = {
     "underground02": "Underground Path (Routes 5–6)",
     "t006r0302": "S.S. Anne 1F Corridor",
     "t006r0303": "S.S. Anne 2F Corridor",
-    "t006r0304": "S.S. Anne B1F Corridor",
-    "t006r0305": "S.S. Anne Deck",
-    "t006r0306": "S.S. Anne Kitchen",
-    "t006r0307": "S.S. Anne Captain's Office",
+    "t006r0304": "S.S. Anne 3F Corridor",
+    "t006r0305": "S.S. Anne B1F Corridor",
+    "t006r0306": "S.S. Anne Deck",
+    "t006r0307": "S.S. Anne Kitchen",
+    "t006r0308": "S.S. Anne Captain's Office",
+    "t006r0309": "S.S. Anne 1F Cabin 1",
+    "t006r0311": "S.S. Anne 1F Cabin 2",
+    "t006r0312": "S.S. Anne 1F Cabin 3",
+    "t006r0313": "S.S. Anne 1F Cabin 4",
+    "t006r0314": "S.S. Anne 1F Cabin 5",
+    "t006r0315": "S.S. Anne 1F Cabin 6",
+    "t006r0310": "S.S. Anne 1F Cabin 7",
+    "t006r0316": "S.S. Anne 2F Cabin 1",
+    "t006r0317": "S.S. Anne 2F Cabin 2",
+    "t006r0318": "S.S. Anne 2F Cabin 3",
+    "t006r0319": "S.S. Anne 2F Cabin 4",
+    "t006r0320": "S.S. Anne 2F Cabin 5",
+    "t006r0321": "S.S. Anne 2F Cabin 6",
+    "t006r0322": "S.S. Anne B1F Cabin 1",
+    "t006r0323": "S.S. Anne B1F Cabin 2",
+    "t006r0324": "S.S. Anne B1F Cabin 3",
+    "t006r0325": "S.S. Anne B1F Cabin 4",
+    "t006r0326": "S.S. Anne B1F Cabin 5",
 }
 
 AREA_DISPLAY_NAMES = {
@@ -280,7 +299,20 @@ DUNGEON_SECTIONS = [
     ("Rock Tunnel & Power Plant", [("r010d01", None, 0.18), ("r010r01", None, 0.20)]),
     ("S.S. Anne (Main Decks)", [
         ("t006r0302", None, 0.22), ("t006r0303", None, 0.22), ("t006r0304", None, 0.22),
-        ("t006r0305", None, 0.20), ("t006r0306", None, 0.22), ("t006r0307", None, 0.24),
+        ("t006r0305", None, 0.22), ("t006r0306", None, 0.22), ("t006r0307", None, 0.24),
+        ("t006r0308", None, 0.24),
+    ]),
+    ("S.S. Anne (Cabins)", [
+        # 1F Cabins (left-to-right along 1F Corridor)
+        ("t006r0309", None, 0.22), ("t006r0311", None, 0.22), ("t006r0312", None, 0.22),
+        ("t006r0313", None, 0.22), ("t006r0314", None, 0.22), ("t006r0315", None, 0.22),
+        ("t006r0310", None, 0.22),
+        # 2F Cabins (left-to-right along 2F Corridor)
+        ("t006r0316", None, 0.22), ("t006r0317", None, 0.22), ("t006r0318", None, 0.22),
+        ("t006r0319", None, 0.22), ("t006r0320", None, 0.22), ("t006r0321", None, 0.22),
+        # B1F Cabins (left-to-right along B1F Corridor)
+        ("t006r0322", None, 0.22), ("t006r0323", None, 0.22), ("t006r0324", None, 0.22),
+        ("t006r0325", None, 0.22), ("t006r0326", None, 0.22),
     ]),
     ("Team Rocket Hideout", [("t007r01", None, 0.20)]),
     ("Pokémon Tower", [("t005r03", None, 0.20)]),
@@ -298,6 +330,12 @@ DUNGEON_SECTIONS = [
 ]
 
 DUNGEON_AREA_SET = {a for _, items in DUNGEON_SECTIONS for a, _, _ in items}
+
+# Explicit world-space crop boxes (minx, miny, minz, maxx, maxy, maxz) for dungeon/interior
+# models that include huge outdoor backdrops (e.g. S.S. Anne Deck's surrounding ocean & pier).
+DUNGEON_WORLD_BOUNDS = {
+    "t006r0306": (100.0, -730.0, -450.0, 3650.0, 560.0, 1450.0),
+}
 
 # Alolan form lookup for trainer teams & encounters
 ALOLAN_NAMES = {
@@ -976,7 +1014,10 @@ def main():
                     matched = [p for zobj in placements.get(area, []) if zobj["zone"] == zkey for p in zobj["props"]]
                     if matched:
                         zone_props = matched
-                img, ox, oy, used_sc = renderer.render_single_model_image(area, buf, scale=sc, pad=20, is_interior=is_int, props=zone_props)
+                img, ox, oy, used_sc = renderer.render_single_model_image(
+                    area, buf, scale=sc, pad=20, is_interior=is_int,
+                    props=zone_props, world_bounds=DUNGEON_WORLD_BOUNDS.get(zkey),
+                )
                 lbl = ZONE_NAMES.get(zkey) or AREA_DISPLAY_NAMES.get(area, zkey)
                 cards.append((area, zkey, lbl, img, ox, oy, used_sc))
                 area_first_zone.setdefault(area, zkey)
@@ -1414,6 +1455,24 @@ def main():
             "details": det,
         })
 
+    # S.S. Anne Captain (Chop Down) & 1F Cabin 5 Healer
+    if "t006r0308" in dungeon_transform:
+        _, _, _, _, bx, by, bw, bh = dungeon_transform["t006r0308"]
+        add_marker({
+            "id": "npc:t006r0308:captain", "layer": "dungeons", "category": "npc", "sub": "Secret Technique",
+            "title": "S.S. Anne Captain (Chop Down)", "map": "S.S. Anne Captain's Office",
+            "x": bx + bw // 2, "y": by + int(bh * 0.45),
+            "details": "Rub the seasick Captain's back to teach your Partner Pokémon the Secret Technique Chop Down (required to enter Vermilion City Gym).",
+        })
+    if "t006r0314" in dungeon_transform:
+        _, _, _, _, bx, by, bw, bh = dungeon_transform["t006r0314"]
+        add_marker({
+            "id": "npc:t006r0314:healer", "layer": "dungeons", "category": "npc", "sub": "Healer",
+            "title": "S.S. Anne Rest Cabin (Heal)", "map": "S.S. Anne 1F Cabin 5",
+            "x": bx + bw // 2, "y": by + int(bh * 0.45),
+            "details": "Rest here to fully restore your party's HP and PP while aboard the S.S. Anne.",
+        })
+
     # Alolan Form In-Game Trades in PokéCenters!
     alolan_trades = [
         ("t004pc01", "town004", "Rattata", "Alolan Rattata", None),
@@ -1456,7 +1515,7 @@ def main():
         ("kanto", "t001r03", "town001", "Partner Eevee", "Gift: Partner Eevee (Lv. 5)", "LGE", "Starter received from Professor Oak in Pallet Town. Boosted 435 BST & 9 exclusive tutor moves."),
         ("kanto", "r003pc01", "road004_1", "Magikarp", "Gift: Magikarp Salesman (Lv. 5)", None, "Sold for ₽500 inside the Route 4 Pokémon Center before Mt. Moon."),
         ("kanto", "t004r03", "town004", "Bulbasaur", "Gift: Bulbasaur (Lv. 12)", None, "Given by a girl in the house west of Cerulean Pokémon Center once you've caught 30+ Pokémon."),
-        ("kanto", None, "road024", "Charmander", "Gift: Charmander (Lv. 14)", None, "Given by a Trainer on the northwest plateau of Route 24 once you've caught 50+ Pokémon."),
+        ("kanto", ("area04", 9900.0, 50.0, -4575.0), "road024", "Charmander", "Gift: Charmander (Lv. 14)", None, "Given by a Trainer on the northwest plateau of Route 24 once you've caught 50+ Pokémon."),
         ("kanto", None, "town006", "Squirtle", "Gift: Squirtle (Lv. 16)", None, "Given by Officer Jenny in Vermilion City once you've caught 60+ Pokémon."),
         ("kanto", None, "town006", "Arcanine", "Gift: Rideable Arcanine (Lv. 16)", "LGP", "Given by the Fan Club Chairman in Vermilion City after catching 5 Growlithe."),
         ("kanto", None, "town006", "Persian", "Gift: Rideable Persian (Lv. 16)", "LGE", "Given by the Fan Club Chairman in Vermilion City after catching 5 Meowth."),
@@ -1474,7 +1533,14 @@ def main():
     ]
     for idx, (layer, area_k, zkey, sp, title, ver, det) in enumerate(gifts_statics):
         if layer == "kanto":
-            px, py, zm = door_or_center(area_k, zkey, "kanto") if area_k else (*zone_center("kanto", zkey), ZONE_NAMES.get(zkey, zkey))
+            if isinstance(area_k, tuple):
+                px, py = world_to_ow(*area_k)
+                zm = ZONE_NAMES.get(zkey, zkey)
+            elif area_k:
+                px, py, zm = door_or_center(area_k, zkey, "kanto")
+            else:
+                px, py = zone_center("kanto", zkey)
+                zm = ZONE_NAMES.get(zkey, zkey)
         else:
             c = zone_center("dungeons", zkey)
             if not c:
