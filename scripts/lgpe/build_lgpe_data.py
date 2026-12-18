@@ -691,7 +691,20 @@ def load_placements(area_by_hash, zone_by_hash, item_hmap, reaction_items, tr_by
                         xyz = fb_triple_xyz(dec, fb_ref(dec, p_xyz))[:3]
                         dst = fb_str(dec, p_dst)
                         if dst:
-                            warps.append({"dst": dst, "xyz": xyz})
+                            p_dz = fb_field(dec, sub, 1)
+                            p_dx = fb_field(dec, sub, 2)
+                            p_dy = fb_field(dec, sub, 3)
+                            p_dzp = fb_field(dec, sub, 4)
+                            p_wt = fb_field(dec, sub, 12)
+                            dz_h = fb_u64(dec, p_dz) if p_dz else 0
+                            dst_z = zone_by_hash[dz_h][1] if dz_h in zone_by_hash else ""
+                            dxyz = (
+                                fb_f32(dec, p_dx) if p_dx else 0.0,
+                                fb_f32(dec, p_dy) if p_dy else 0.0,
+                                fb_f32(dec, p_dzp) if p_dzp else 0.0,
+                            )
+                            wt = fb_u32(dec, p_wt) if p_wt else 0
+                            warps.append({"dst": dst, "xyz": xyz, "dst_z": dst_z, "dxyz": dxyz, "wt": wt})
 
             # field[5]: tall grass & flowers
             fp = fb_field(dec, ztbl, 5)
@@ -1199,6 +1212,92 @@ def main():
                 r_b = 10
                 draw.ellipse([bx_p - r_b, by_p - r_b, bx_p + r_b, by_p + r_b], fill=(14, 116, 144), outline=(125, 211, 252), width=2)
                 draw.text((bx_p - (4 if num < 10 else 7), by_p - 8), label_s, fill=(255, 255, 255), font=font_badge)
+
+    # Draw color-coded matching ladder/stair badges (A, B, C, ...) for branching multi-floor dungeons
+    LADDER_PALETTE = [
+        ((14, 116, 144), (125, 211, 252)),   # cyan
+        ((180, 83, 9),   (252, 211, 77)),    # amber
+        ((4, 120, 87),   (110, 231, 183)),   # emerald
+        ((190, 18, 60),  (253, 164, 175)),   # rose
+        ((109, 40, 217), (196, 181, 253)),   # violet
+        ((29, 78, 216),  (147, 197, 253)),   # blue
+        ((194, 65, 12),  (253, 186, 116)),   # orange
+        ((77, 124, 15),  (190, 242, 100)),   # lime
+        ((162, 28, 175), (240, 171, 252)),   # fuchsia
+        ((15, 118, 110), (94, 234, 212)),    # teal
+        ((161, 98, 7),   (253, 224, 71)),    # yellow
+        ((67, 56, 202),  (165, 180, 252)),   # indigo
+    ]
+    LADDER_AREAS = ("r004d01", "r010d01", "r020d01", "r023d01", "t004d01", "t007r08", "t009r02")
+    for l_area in LADDER_AREAS:
+        int_warps = []
+        for zobj in placements.get(l_area, []):
+            sz = zobj["zone"]
+            if sz not in dungeon_transform:
+                continue
+            for w in zobj["warps"]:
+                if w["dst"] == l_area and w.get("wt") in (3, 4, 5) and w.get("dst_z") in dungeon_transform:
+                    int_warps.append({"src_z": sz, "xyz": w["xyz"], "dst_z": w["dst_z"], "dxyz": w["dxyz"]})
+        if not int_warps:
+            continue
+        # Group physical ladder endpoints (same src_z + xyz) & link reciprocal warp pairs via Union-Find
+        # so multi-state rooms like Seafoam B3F/B4F share one clean letter per physical ladder!
+        phys_keys = []
+        phys_idx = {}
+        for w in int_warps:
+            pk = (w["src_z"], round(w["xyz"][0] / 20.0), round(w["xyz"][2] / 20.0))
+            if pk not in phys_idx:
+                phys_idx[pk] = len(phys_keys)
+                phys_keys.append((w["src_z"], w["xyz"]))
+        uf = list(range(len(phys_keys)))
+        def uf_find(x):
+            while uf[x] != x:
+                uf[x] = uf[uf[x]]
+                x = uf[x]
+            return x
+        def uf_union(a, b):
+            ra, rb = uf_find(a), uf_find(b)
+            if ra != rb:
+                uf[rb] = ra
+        used_w = set()
+        for i, w in enumerate(int_warps):
+            if i in used_w:
+                continue
+            best_j, best_d = None, 1e9
+            for j, w2 in enumerate(int_warps):
+                if j == i or j in used_w:
+                    continue
+                if w2["src_z"] == w["dst_z"] and w2["dst_z"] == w["src_z"]:
+                    d = (
+                        math.hypot(w["dxyz"][0] - w2["xyz"][0], w["dxyz"][2] - w2["xyz"][2])
+                        + math.hypot(w2["dxyz"][0] - w["xyz"][0], w2["dxyz"][2] - w["xyz"][2])
+                    )
+                    if d < best_d:
+                        best_d, best_j = d, j
+            if best_j is not None and best_d < 800:
+                used_w.add(i); used_w.add(best_j)
+                p1 = phys_idx[(w["src_z"], round(w["xyz"][0] / 20.0), round(w["xyz"][2] / 20.0))]
+                w2 = int_warps[best_j]
+                p2 = phys_idx[(w2["src_z"], round(w2["xyz"][0] / 20.0), round(w2["xyz"][2] / 20.0))]
+                uf_union(p1, p2)
+        # Collect connected components with >= 2 endpoints and sort deterministically
+        comps = defaultdict(list)
+        for pi, (sz, xyz) in enumerate(phys_keys):
+            comps[uf_find(pi)].append((sz, xyz))
+        ordered_comps = sorted(
+            [pts for pts in comps.values() if len(pts) >= 2],
+            key=lambda pts: min((sz, round(xyz[2]), round(xyz[0])) for sz, xyz in pts),
+        )
+        for cidx, pts in enumerate(ordered_comps):
+            lbl_ch = chr(65 + cidx) if cidx < 26 else str(cidx + 1)
+            fill_c, out_c = LADDER_PALETTE[cidx % len(LADDER_PALETTE)]
+            for sz, (wx, wy, wz) in pts:
+                dox, doy, dsc, _, bx, by, bw, bh = dungeon_transform[sz]
+                px = max(bx + 14, min(bx + bw - 14, int(round(wx * dsc + dox))))
+                py = max(by + 14, min(by + bh - 14, int(round((wz - TILT * wy) * dsc + doy))))
+                r_b = 11
+                draw.ellipse([px - r_b, py - r_b, px + r_b, py + r_b], fill=fill_c, outline=out_c, width=2)
+                draw.text((px - 4, py - 8), lbl_ch, fill=(255, 255, 255), font=font_badge)
 
     dung_path = OUT_MAPS / "dungeons.png"
     dung_img.save(dung_path, optimize=True)
