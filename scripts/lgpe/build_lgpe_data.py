@@ -119,11 +119,11 @@ ZONE_NAMES = {
     "t005r0305": "Pokémon Tower 5F",
     "t005r0306": "Pokémon Tower 6F",
     "t005r0307": "Pokémon Tower 7F",
-    "t007r0101": "Celadon Game Corner",
-    "t007r0102": "Rocket Hideout B1F",
-    "t007r0103": "Rocket Hideout B2F",
-    "t007r0104": "Rocket Hideout B3F",
-    "t007r0105": "Rocket Hideout B4F",
+    "t007r0601": "Celadon Game Corner",
+    "t007r0801": "Rocket Hideout B1F",
+    "t007r0802": "Rocket Hideout B2F",
+    "t007r0803": "Rocket Hideout B3F",
+    "t007r0804": "Rocket Hideout B4F",
     "t009r0201": "Pokémon Mansion 1F",
     "t009r0202": "Pokémon Mansion 2F",
     "t009r0203": "Pokémon Mansion 3F",
@@ -197,7 +197,8 @@ AREA_DISPLAY_NAMES = {
     "r023d01": "Victory Road",
     "t004d01": "Cerulean Cave",
     "t005r03": "Pokémon Tower",
-    "t007r01": "Rocket Hideout & Game Corner",
+    "t007r06": "Celadon Game Corner & Rocket Hideout",
+    "t007r08": "Team Rocket Hideout",
     "t009r02": "Pokémon Mansion",
     "t011r04": "Silph Co.",
     "t010champ": "Indigo Plateau (Pokémon League)",
@@ -235,9 +236,8 @@ AREA_DISPLAY_NAMES = {
     "t007r03": "Celadon Restaurant",
     "t007r04": "Celadon House",
     "t007r05": "Celadon Dept. Store",
-    "t007r06": "Celadon Prize House",
+    "t007r01": "Celadon Condominiums",
     "t007r07": "Celadon Hotel",
-    "t007r08": "Celadon Condominiums",
     "t008r01": "Warden's House",
     "t008r02": "Fuchsia House",
     "t008r03": "Fuchsia House",
@@ -312,7 +312,7 @@ DUNGEON_SECTIONS = [
         ("t006r0322", None, 0.18), ("t006r0323", None, 0.18), ("t006r0324", None, 0.18),
         ("t006r0325", None, 0.18), ("t006r0326", None, 0.18),
     ]),
-    ("Team Rocket Hideout", [("t007r01", None, 0.20)]),
+    ("Celadon Game Corner & Team Rocket Hideout", [("t007r06", None, 0.22), ("t007r08", None, 0.20)]),
     ("Pokémon Tower", [("t005r03", None, 0.20)]),
     ("Silph Co.", [("t011r04", None, 0.18)]),
     ("Seafoam Islands", [("r020d01", None, 0.17)]),
@@ -322,7 +322,7 @@ DUNGEON_SECTIONS = [
     ("Cerulean Cave", [("t004d01", None, 0.16)]),
     ("Kanto Gyms & Fighting Dojo", [
         ("t003gym", None, 0.24), ("t004gym", None, 0.24), ("t006gym", None, 0.24), ("t007gym", None, 0.22),
-        ("t008gym", None, 0.22), ("t011gym", None, 0.20), ("t009gym", None, 0.22), ("t002gym", None, 0.22),
+        ("t008gym", None, 0.22), ("t011gym", None, 0.18), ("t009gym", None, 0.22), ("t002gym", None, 0.22),
         ("t011r05", None, 0.24), ("t003r01", None, 0.22), ("gogo_park", None, 0.14),
     ]),
 ]
@@ -333,6 +333,7 @@ DUNGEON_AREA_SET = {a for _, items in DUNGEON_SECTIONS for a, _, _ in items}
 # models that include huge outdoor backdrops (e.g. S.S. Anne Deck's surrounding ocean & pier).
 DUNGEON_WORLD_BOUNDS = {
     "t006r0306": (100.0, -730.0, -450.0, 3650.0, 560.0, 1450.0),
+    "t011gym01": (-2350.0, 0.0, -1850.0, 2350.0, 1820.0, 2900.0),
 }
 
 # Alolan form lookup for trainer teams & encounters
@@ -1400,10 +1401,26 @@ def main():
 
             for idx, it in enumerate(zobj["items"]):
                 px, py = to_dung(*it["xyz"])
-                for sub_i, (iid, qty) in enumerate(it["items"]):
-                    m = make_item_marker(f"{zkey}:item:{idx}:{sub_i}", "dungeons", zname, px, py, iid, qty)
-                    if m:
-                        add_marker(m)
+                if len(it["items"]) > 1:
+                    best_iid = it["items"][0][0]
+                    best_name = item_names[best_iid]
+                    drop_desc = ", ".join(item_names[iid] for iid, _ in it["items"] if iid < len(item_names))
+                    add_marker({
+                        "id": f"{zkey}:item:{idx}:daily",
+                        "layer": "dungeons",
+                        "category": "hidden_item",
+                        "title": f"Daily Drop: {best_name} (etc.)",
+                        "map": zname,
+                        "x": px, "y": py,
+                        "icon": f"assets/sprites/items/{slug(best_name)}.png",
+                        "itemId": best_iid,
+                        "details": f"Daily respawning floor spot: {drop_desc}.",
+                    })
+                else:
+                    for sub_i, (iid, qty) in enumerate(it["items"]):
+                        m = make_item_marker(f"{zkey}:item:{idx}:{sub_i}", "dungeons", zname, px, py, iid, qty)
+                        if m:
+                            add_marker(m)
 
             for idx, hi in enumerate(zobj["hidden"]):
                 px, py = to_dung(*hi["xyz"])
@@ -1651,8 +1668,8 @@ def main():
         (422, "dungeons", "t007gym01", "Gym Leader Erika (Rematch)", None, 0.28, 42, "Post-Champion daily rematch."),
         (36,  "dungeons", "t008gym01", "Gym Leader Koga", None, 0.35, 0, "Soul Badge · Rewards TM27 Toxic. Entry req: 50+ species registered in Pokédex."),
         (425, "dungeons", "t008gym01", "Gym Leader Koga (Rematch)", None, 0.35, 42, "Post-Champion daily rematch."),
-        (35,  "dungeons", "t011gym01", "Gym Leader Sabrina", None, 0.38, 0, "Marsh Badge · Rewards TM33 Calm Mind. Entry req: Pokémon Lv. 45+."),
-        (424, "dungeons", "t011gym01", "Gym Leader Sabrina (Rematch)", None, 0.38, 42, "Post-Champion daily rematch."),
+        (35,  "dungeons", "t011gym01", "Gym Leader Sabrina", None, 0.18, 0, "Marsh Badge · Rewards TM33 Calm Mind. Entry req: Pokémon Lv. 45+."),
+        (424, "dungeons", "t011gym01", "Gym Leader Sabrina (Rematch)", None, 0.18, 42, "Post-Champion daily rematch."),
         (37,  "dungeons", "t009gym01", "Gym Leader Blaine", None, 0.25, 0, "Volcano Badge · Rewards TM46 Fire Blast. Quiz Gym!"),
         (426, "dungeons", "t009gym01", "Gym Leader Blaine (Rematch)", None, 0.25, 42, "Post-Champion daily rematch."),
         (38,  "dungeons", "t002gym01", "Gym Leader Giovanni", None, 0.16, 0, "Earth Badge · Rewards TM41 Earthquake. Unlocks Indigo Plateau."),
@@ -1686,8 +1703,8 @@ def main():
         (39,  "kanto",    "road022",   "Rival Trace (Route 22 Late)", "LGP", 0.42, -20, "Battle on Route 22 heading toward Indigo Plateau."),
         (40,  "kanto",    "road022",   "Rival Trace (Route 22 Late)", "LGE", 0.42, 20, "Battle on Route 22 heading toward Indigo Plateau."),
         # Team Rocket bosses, Blue, Koichi, Mina, Green, Red
-        (22,  "dungeons", "t007r0105", "Team Rocket Admin Archer (Hideout)", None, 0.55, -24, "Guards Giovanni in Rocket Hideout B4F."),
-        (23,  "dungeons", "t007r0105", "Team Rocket Boss Giovanni (Hideout)", None, 0.35, 0, "Defeat to earn the Silph Scope for Pokémon Tower!"),
+        (22,  "dungeons", "t007r0804", "Team Rocket Admin Archer (Hideout)", None, 0.55, -24, "Guards Giovanni in Rocket Hideout B4F."),
+        (23,  "dungeons", "t007r0804", "Team Rocket Boss Giovanni (Hideout)", None, 0.35, 0, "Defeat to earn the Silph Scope for Pokémon Tower!"),
         (27,  "dungeons", "t011r0401", "Pokémon Trainer Blue (Silph Co.)", None, 0.5, 0, "Battle Blue at Silph Co. before raiding the upper floors."),
         (28,  "dungeons", "t011r0411", "Team Rocket Admin Archer (Silph Co.)", None, 0.55, -24, "Guards the President's Office on Silph Co. 11F."),
         (34,  "dungeons", "t011r0411", "Team Rocket Boss Giovanni (Silph Co.)", None, 0.32, 0, "Defeat to liberate Silph Co. and receive the Master Ball!"),
@@ -1766,7 +1783,7 @@ def main():
     # Combine Jessie & James double battles
     jj_battles = [
         (7, 8,   "dungeons", "r004d0103", "Team Rocket Jessie & James (Mt. Moon)", "Double battle in Mt. Moon B2F right before choosing your Fossil."),
-        (20, 21, "dungeons", "t007r0105", "Team Rocket Jessie & James (Hideout)", "Double battle in Rocket Hideout B4F."),
+        (20, 21, "dungeons", "t007r0804", "Team Rocket Jessie & James (Hideout)", "Double battle in Rocket Hideout B4F."),
         (24, 25, "dungeons", "t005r0306", "Team Rocket Jessie & James (Pokémon Tower)", "Double battle on Pokémon Tower 6F before rescuing Mr. Fuji."),
         (32, 33, "dungeons", "t011r0411", "Team Rocket Jessie & James (Silph Co.)", "Double battle on Silph Co. 11F before Archer and Giovanni."),
     ]
@@ -1797,7 +1814,7 @@ def main():
         if c:
             quick_jumps.append({"name": label, "layer": "kanto", "x": c[0], "y": c[1]})
     for zkey, label in [
-        ("forest001", "Viridian Forest"), ("r004d0101", "Mt. Moon"), ("t007r0102", "Rocket Hideout"),
+        ("forest001", "Viridian Forest"), ("r004d0101", "Mt. Moon"), ("t007r0801", "Rocket Hideout"),
         ("t005r0301", "Pokémon Tower"), ("t011r0401", "Silph Co."), ("r010r0101", "Power Plant"),
         ("r020d0101", "Seafoam Islands"), ("r023d0101", "Victory Road"), ("t004d0101", "Cerulean Cave"),
         ("t010champ01", "Pokémon League"),

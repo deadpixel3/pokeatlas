@@ -560,7 +560,7 @@ class LgpeRenderer:
             bi = mesh_bone.get(mi, -1)
             if is_interior and 0 <= bi < len(bone_names):
                 bn = bone_names[bi]
-                if any(k in bn for k in ("combg", "ceiling", "tenjo", "roof_in", "sky", "back_plane", "umi_plane")):
+                if any(k in bn for k in ("combg", "ceiling", "tenjo", "roof_in", "sky", "back_plane", "umi_plane", "background_01", "priority_control")):
                     continue
             mesh = m.Meshes(mi)
             raw = bytes(mesh.DataAsNumpy())
@@ -794,7 +794,7 @@ class LgpeRenderer:
             xs, ys, zs = [], [], []
             for mi in range(m.MeshesLength()):
                 bi = mesh_bone.get(mi, -1)
-                if is_interior and 0 <= bi < len(bone_names) and any(k in bone_names[bi] for k in ("combg", "ceiling", "tenjo", "sky", "back_plane", "umi_plane")):
+                if is_interior and 0 <= bi < len(bone_names) and any(k in bone_names[bi] for k in ("combg", "ceiling", "tenjo", "sky", "back_plane", "umi_plane", "background_01", "priority_control")):
                     continue
                 mesh = m.Meshes(mi)
                 raw = bytes(mesh.DataAsNumpy())
