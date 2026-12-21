@@ -337,20 +337,47 @@ DUNGEON_WORLD_BOUNDS = {
 }
 
 # Overworld bones to skip when stitching adjacent areas in the shared Z-buffer:
-# Saffron City's east backdrop cliff tiers extend past East Gate and bury Route 8's Underground Path.
+# - Saffron City's east backdrop cliff tiers bury Route 8's Underground Path.
+# - Saffron City's duplicate Route 5 backdrop meshes bury Route 5's Day Care, stairs, and Underground Path.
 OVERWORLD_SKIP_BONES = {
     "town011_00": {
+        # East backdrop cliff burying Route 8 Underground Path
         "d8b5edd3d473ed73c95c4f7",
         "ba54c1f241adb9bdd05",
         "ec3dd71925005adbf34ca4",
+        # Duplicate Route 5 backdrop meshes burying real Route 5 (y=-300)
+        "road005_00_step_001",
+        "road005_00_step_002",
+        "road005_00_yuka",
+        "road005_00_signboard_facility",
+        "combldg_gate02_doorway_03",
+        "combldg_gate02_roof",
+        "combldg_gate02_wall_01",
+        "f58fa16d5c5f4c2b505d2dded2",
     },
 }
 
-# Per-bone world-space minimum-Z clip for adjacent backdrop planes that spill north
-# into neighboring areas (Route 6's backdrop slab covers Route 7's Underground Path and South Saffron).
-OVERWORLD_BONE_MIN_Z_CLIP = {
+# Per-bone world-space (min_x, max_x, min_z, max_z) clips for backdrop slabs that spill into
+# neighboring areas and bury wild grass, buildings, or roads in the shared Z-buffer.
+OVERWORLD_BONE_CLIPS = {
+    "town011_00": {
+        # Spill W over Route 7 (burying all 24 wild grass cells) and N over Route 5
+        "road005_00_yuka1": (21100.0, None, -14950.0, None),
+        "b9c87bb0b5786f5278f851b92": (None, None, -14950.0, None),
+    },
     "road006_00": {
-        "f0cd1c100e9d05bd4c104ff06d": -9400.0,
+        # Spill N over Route 7's Underground Path and South Saffron City
+        "f0cd1c100e9d05bd4c104ff06d": (None, None, -9400.0, None),
+    },
+    "road015_2_00": {
+        # Spill E over Route 15 (burying wild grass, fence, and path)
+        "road015_2_00_yuka": (None, 20700.0, None, None),
+        "d861b1d07d5725d249aa47b5f": (None, 20700.0, None, None),
+    },
+    "road011_2_00": {
+        # Spill W over Route 11 (burying edge grass cell)
+        "beaa0714c554a2ae6415478": (32300.0, None, None, None),
+        "road011_2_00_yuka_001": (32300.0, None, None, None),
     },
 }
 
@@ -994,12 +1021,12 @@ def main():
             models = renderer.load_area_models(area)
             for mname, buf in models:
                 skip_bones = OVERWORLD_SKIP_BONES.get(mname)
-                bone_min_z_clip = OVERWORLD_BONE_MIN_Z_CLIP.get(mname)
+                bone_clips = OVERWORLD_BONE_CLIPS.get(mname)
                 renderer.render_gfbmdl(
                     buf, at, ow_canvas, ow_zbuf, ow_ox, ow_oy, SCALE_OW,
                     world_dx=dx, world_dz=dz, max_y_clip=2200.0,
                     skip_bones=skip_bones,
-                    bone_min_z_clip=bone_min_z_clip,
+                    bone_clips=bone_clips,
                 )
                 zkey = mname[:-3] if mname.endswith("_00") else mname
                 if zkey in ZONE_NAMES:
