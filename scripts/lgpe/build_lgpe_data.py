@@ -346,6 +346,14 @@ OVERWORLD_SKIP_BONES = {
     },
 }
 
+# Per-bone world-space minimum-Z clip for adjacent backdrop planes that spill north
+# into neighboring areas (Route 6's backdrop slab covers Route 7's Underground Path and South Saffron).
+OVERWORLD_BONE_MIN_Z_CLIP = {
+    "road006_00": {
+        "f0cd1c100e9d05bd4c104ff06d": -9400.0,
+    },
+}
+
 # Alolan form lookup for trainer teams & encounters
 ALOLAN_NAMES = {
     19: "Alolan Rattata", 20: "Alolan Raticate", 26: "Alolan Raichu",
@@ -986,10 +994,12 @@ def main():
             models = renderer.load_area_models(area)
             for mname, buf in models:
                 skip_bones = OVERWORLD_SKIP_BONES.get(mname)
+                bone_min_z_clip = OVERWORLD_BONE_MIN_Z_CLIP.get(mname)
                 renderer.render_gfbmdl(
                     buf, at, ow_canvas, ow_zbuf, ow_ox, ow_oy, SCALE_OW,
                     world_dx=dx, world_dz=dz, max_y_clip=2200.0,
                     skip_bones=skip_bones,
+                    bone_min_z_clip=bone_min_z_clip,
                 )
                 zkey = mname[:-3] if mname.endswith("_00") else mname
                 if zkey in ZONE_NAMES:
