@@ -1496,6 +1496,49 @@ def main():
             "details": "Board the S.S. Anne (requires S.S. Ticket from Bill). Click to jump to the S.S. Anne decks.",
         })
 
+    # Two-way Underground Path portals (overworld gatehouses r005u01..r008u01 wrap com_chika)
+    chika_warps = {}
+    for zobj in placements.get("com_chika", []):
+        for w in zobj["warps"]:
+            chika_warps[w["dst"]] = (zobj["zone"], w["xyz"])
+    for u_area, u_label in (
+        ("r005u01", "Underground Path (Routes 5–6)"),
+        ("r006u01", "Underground Path (Routes 5–6)"),
+        ("r007u01", "Underground Path (Routes 7–8)"),
+        ("r008u01", "Underground Path (Routes 7–8)"),
+    ):
+        if u_area not in ow_door_for_area or u_area not in chika_warps:
+            continue
+        dz, (wx, wy, wz) = chika_warps[u_area]
+        if dz not in dungeon_transform:
+            continue
+        dox, doy, dsc, _, _, _, _, _ = dungeon_transform[dz]
+        dx_d = round(wx * dsc + dox)
+        dy_d = round((wz - TILT * wy) * dsc + doy)
+        kx, ky, kz = ow_door_for_area[u_area]
+        add_marker({
+            "id": f"{u_area}:warp:{dz}",
+            "layer": "kanto",
+            "category": "location",
+            "sub": "Entrance",
+            "title": f"Entrance: {u_label}",
+            "map": kz,
+            "x": kx, "y": ky,
+            "targetPoint": {"layer": "dungeons", "x": dx_d, "y": dy_d, "name": u_label},
+            "details": f"Click to jump straight to {u_label} on the Dungeons & Gyms map.",
+        })
+        add_marker({
+            "id": f"{dz}:exit:{u_area}",
+            "layer": "dungeons",
+            "category": "location",
+            "sub": "Exit",
+            "title": f"Exit to {kz}",
+            "map": ZONE_NAMES.get(dz, u_label),
+            "x": dx_d, "y": dy_d,
+            "targetPoint": {"layer": "kanto", "x": kx, "y": ky, "name": kz},
+            "details": f"Return to {kz} on the Kanto Overworld map.",
+        })
+
     # Process dungeon & gym layer markers
     for area in DUNGEON_AREA_SET:
         for zobj in placements.get(area, []):
