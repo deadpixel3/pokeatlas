@@ -336,6 +336,16 @@ DUNGEON_WORLD_BOUNDS = {
     "t011gym01": (-2350.0, 0.0, -1850.0, 2350.0, 1820.0, 2900.0),
 }
 
+# Overworld bones to skip when stitching adjacent areas in the shared Z-buffer:
+# Saffron City's east backdrop cliff tiers extend past East Gate and bury Route 8's Underground Path.
+OVERWORLD_SKIP_BONES = {
+    "town011_00": {
+        "d8b5edd3d473ed73c95c4f7",
+        "ba54c1f241adb9bdd05",
+        "ec3dd71925005adbf34ca4",
+    },
+}
+
 # Alolan form lookup for trainer teams & encounters
 ALOLAN_NAMES = {
     19: "Alolan Rattata", 20: "Alolan Raticate", 26: "Alolan Raichu",
@@ -975,9 +985,11 @@ def main():
             at = renderer.load_tex_pak(area)
             models = renderer.load_area_models(area)
             for mname, buf in models:
+                skip_bones = OVERWORLD_SKIP_BONES.get(mname)
                 renderer.render_gfbmdl(
                     buf, at, ow_canvas, ow_zbuf, ow_ox, ow_oy, SCALE_OW,
                     world_dx=dx, world_dz=dz, max_y_clip=2200.0,
+                    skip_bones=skip_bones,
                 )
                 zkey = mname[:-3] if mname.endswith("_00") else mname
                 if zkey in ZONE_NAMES:

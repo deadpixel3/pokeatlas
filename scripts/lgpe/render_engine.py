@@ -539,6 +539,7 @@ class LgpeRenderer:
         extra_mat: np.ndarray = None,
         is_interior: bool = False,
         max_y_clip: float = None,
+        skip_bones=None,
     ):
         """Rasterize a GFBMDL buffer onto (canvas, zbuf) with oblique orthographic projection."""
         m = Model.GetRootAsModel(buf, 0)
@@ -558,9 +559,11 @@ class LgpeRenderer:
         draw_calls = []
         for mi in range(m.MeshesLength()):
             bi = mesh_bone.get(mi, -1)
-            if is_interior and 0 <= bi < len(bone_names):
+            if 0 <= bi < len(bone_names):
                 bn = bone_names[bi]
-                if any(k in bn for k in ("combg", "ceiling", "tenjo", "roof_in", "sky", "back_plane", "umi_plane", "background_01", "priority_control")):
+                if skip_bones and bn in skip_bones:
+                    continue
+                if is_interior and any(k in bn for k in ("combg", "ceiling", "tenjo", "roof_in", "sky", "back_plane", "umi_plane", "background_01", "priority_control")):
                     continue
             mesh = m.Meshes(mi)
             raw = bytes(mesh.DataAsNumpy())
