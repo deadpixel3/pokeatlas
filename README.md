@@ -1,6 +1,6 @@
-# PokéAtlas: FireRed, LeafGreen, Emerald, HeartGold/SoulSilver, Let's Go Pikachu/Eevee & Sword
+# PokéAtlas: FireRed, LeafGreen, Emerald, HeartGold/SoulSilver, Let's Go Pikachu/Eevee, Sword & Scarlet
 
-One site for playing Pokémon Kanto, Johto, Hoenn & Galar games: an interactive map, a walkthrough, a Pokédex, a team builder and a type chart, with a switch between **Pokémon FireRed & LeafGreen** (Kanto + Sevii Islands), **Pokémon Emerald** (Hoenn), **Pokémon HeartGold & SoulSilver** (Johto + Kanto), **Pokémon: Let's Go, Pikachu! & Eevee!** (3D-rendered Switch Kanto + Dungeons & Gyms), and **Pokémon Sword** (Galar, the Isle of Armor and the Crown Tundra).
+One site for playing Pokémon Kanto, Johto, Hoenn, Galar & Paldea games: an interactive map, a walkthrough, a Pokédex, a team builder and a type chart, with a switch between **Pokémon FireRed & LeafGreen** (Kanto + Sevii Islands), **Pokémon Emerald** (Hoenn), **Pokémon HeartGold & SoulSilver** (Johto + Kanto), **Pokémon: Let's Go, Pikachu! & Eevee!** (3D-rendered Switch Kanto + Dungeons & Gyms), **Pokémon Sword** (Galar, the Isle of Armor and the Crown Tundra), and **Pokémon Scarlet** (Paldea, Kitakami and Blueberry Academy).
 
 Live: https://deadpixel3.github.io/pokeatlas/
 
@@ -18,6 +18,7 @@ Live: https://deadpixel3.github.io/pokeatlas/
 - Every Pokémon shows **what it is weak to**: wild encounters, trainer teams, gifts and statics.
 - Wild encounter tables per area, with the FR/LG version toggle.
 - Progress checklist saved in your browser, with export, import and reset.
+- Scarlet uses the game's own map images, with area outlines, Tera Types, Titans, Team Star bases, ominous stakes and Legendary spots. Its encounter rates are estimates, worked out from the game's spawn weights.
 
 **Walkthrough**
 - Chapter by chapter through the main story and the postgame.
@@ -75,6 +76,11 @@ Let's Go, Pikachu! & Eevee! is rendered directly from the Switch `.gfbmdl` 3D mo
 .venv/bin/python scripts/lgpe/build_lgpe_data.py
 ```
 
+Pokémon Scarlet is built from decoded game tables, icons and the three map images in `.repo/scarlet` (not in git, see the top of the script for the file list). It covers Scarlet only, not Violet exclusives:
+```bash
+.venv/bin/python scripts/sv/build_sv.py
+```
+
 Sword is rendered from the Switch 3D field models and read from the game's own data tables (base game, update and Expansion Pass), unpacked into `.repo/sword/romfs`. Run these in order:
 ```bash
 .venv/bin/python scripts/sword/render_maps.py       # each field, drawn from above
@@ -85,7 +91,7 @@ Sword is rendered from the Switch 3D field models and read from the game's own d
 .venv/bin/python scripts/sword/build_guide.py       # walkthrough, checked against the map
 ```
 
-Then wrap the data and cut the map tiles:
+Then wrap the data and cut the map tiles (add a game name, such as `sv`, to do just that one):
 ```bash
 .venv/bin/python scripts/finalize_data.py
 ```

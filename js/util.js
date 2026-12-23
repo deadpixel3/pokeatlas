@@ -12,9 +12,11 @@
     lgpe: { id: "lgpe", label: "Let's Go, Pikachu! & Eevee!", short: "LGPE", files: ["map", "dex", "guide"], dataVer: "51", accent: "#facc15", gen: 7 },
     sword: { id: "sword", label: "Sword", short: "Sword", files: ["map", "dex", "guide"], dataVer: "1", accent: "#22a7e0", gen: 8, openWorld: true,
       catLabels: { tm: "TMs & TRs", pokemon: "Fixed, Gift & Legendary Pokémon", location: "Fly Points & Entrances" } },
+    sv: { id: "sv", label: "Scarlet", short: "Scarlet", files: ["map", "dex", "guide"], dataVer: "1", accent: "#e0483e", gen: 9, openWorld: true,
+      catLabels: { tm: "TMs", pokemon: "Fixed & Legendary Pokémon", location: "Fly Points & Stakes" } },
   };
 
-  PX.VER_LABELS = { FR: "FireRed", LG: "LeafGreen", HG: "HeartGold", SS: "SoulSilver", LGP: "Pikachu", LGE: "Eevee", SW: "Sword" };
+  PX.VER_LABELS = { FR: "FireRed", LG: "LeafGreen", HG: "HeartGold", SS: "SoulSilver", LGP: "Pikachu", LGE: "Eevee", SW: "Sword", S: "Scarlet" };
 
   PX.state = {
     game: null,
@@ -495,6 +497,7 @@
           .map((n) => `<div class="note">${PX.esc(n)}</div>`)
           .join("")}</div>`;
     }
+    if (html && PX.state.game === "sv") html += `<div class="note">Rates are estimates: each species' share of the spawn weight across the whole area.</div>`;
     if (html && PX.state.game === "sword") html += `<div class="note">Pokémon you can see come from the game's own spawn chances, averaged over the area's spawn spots. A range means the chance changes with the weather. ⛅ lists the weathers it needs.</div>`;
     if (z.note) html += `<div class="note">${PX.esc(z.note)}</div>`;
     return html || `<div class="muted">No wild Pokémon in this area.</div>`;

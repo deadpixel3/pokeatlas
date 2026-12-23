@@ -1081,6 +1081,18 @@ def finalize_lgpe():
     print("lgpe: map.js updated", len(data["markers"]), "markers")
 
 
+def finalize_sv():
+    p = DATA / "sv" / "map.js"
+    if not p.exists():
+        return
+    data = load_js(p, "map")
+    # The source images stay in .repo: only the tiles are published.
+    tile_layers("sv", data["layers"], lossless=False, quality=86, src=ROOT / ".repo" / "scarlet")
+    data["meta"]["totalMarkers"] = len(data["markers"])
+    write_js(p, "sv", "map", data)
+    print("sv: map.js updated", len(data["markers"]), "markers")
+
+
 def finalize_sword():
     p = DATA / "sword" / "map.js"
     if not p.exists():
@@ -1094,7 +1106,7 @@ def finalize_sword():
 
 
 if __name__ == "__main__":
-    steps = {"frlg": finalize_frlg, "emerald": finalize_emerald, "hgss": finalize_hgss, "lgpe": finalize_lgpe, "sword": finalize_sword}
+    steps = {"frlg": finalize_frlg, "emerald": finalize_emerald, "hgss": finalize_hgss, "lgpe": finalize_lgpe, "sword": finalize_sword, "sv": finalize_sv}
     names = sys.argv[1:] or list(steps)
     unknown = [n for n in names if n not in steps]
     if unknown:
