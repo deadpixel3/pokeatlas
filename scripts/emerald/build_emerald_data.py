@@ -47,7 +47,7 @@ EXCLUDE_RE = re.compile(r"^(Unused|ContestHall|SecretBase|TradeCenter|RecordCorn
                         r"BattleFrontier_BattleDomeCorridor|BattlePyramid|BattleFrontier_BattlePyramid(Top|Floor)|TrainerHill_(\dF|Roof|Elevator)|"
                         r"Route110_TrickHousePuzzle[2-8]|MossdeepCity_SpaceCenter_2F_Unused|NavelRock_(Down|Up)\d\d|"
                         r"NavelRock_Fork|NavelRock_Harbor_?|DesertUnderpass_?$|"
-                        r"Route104_Prototype.*|AquaHideout_UnusedRubyMap\d|LilycoveCity_UnusedMart|.*_PokemonCenter_2F$)")
+                        r"Route104_Prototype.*|CaveOfOrigin_UnusedRubySapphireMap\d|AquaHideout_UnusedRubyMap\d|LilycoveCity_UnusedMart|.*_PokemonCenter_2F$)")
 
 BOSS_RE = re.compile(r"^TRAINER_(ROXANNE|BRAWLY|WATTSON|FLANNERY|NORMAN|WINONA|TATE_AND_LIZA|JUAN|SIDNEY|PHOEBE|GLACIA|"
                      r"DRAKE|WALLACE|STEVEN|BRENDAN|MAY|WALLY|ARCHIE|MAXIE|MATT|SHELLY|TABITHA|COURTNEY)(_|$)")

@@ -42,29 +42,45 @@
       return i < 0 ? 0 : i;
     };
     const smashOut = chapters.some((ch) => (ch.unlocks || []).some((u) => /Rock Smash outside battle/i.test(u)));
+    // open-world games: an area can hold Pokémon far above the chapter's level, or ones locked until later
+    const open = !!PX.GAMES[PX.state.game].openWorld;
+    const surfOut = chapters.some((ch) => (ch.unlocks || []).some((u) => /Surf outside battle/i.test(u)));
+    const water = unlockAt(surfOut ? /Surf outside battle/i : /\b(Surf|Sea Skim|Bike on water|Koraidon: Swim)\b/i);
+    const sky = open ? 0 : unlockAt(/Sky Spawns|Champion/i); // open-world "sky" is just what flies overhead
     const gate = {
-      water: unlockAt(/\b(Surf|Sea Skim)\b/i),
-      sky: unlockAt(/Sky Spawns|Champion/i),
+      water,
+      rare_water: water,
+      sky,
+      rare_sky: sky,
+      headbutt: unlockAt(/Headbutt Tutor/i),
+      special_fishing: unlockAt(/Old Rod/i),
       old_rod: unlockAt(/Old Rod/i),
       good_rod: unlockAt(/Good Rod/i),
       super_rod: unlockAt(/Super Rod/i),
       rock_smash: unlockAt(smashOut ? /Rock Smash outside battle/i : /Rock Smash/i),
     };
-    // open-world games: an area can hold Pokémon far above the chapter's level, or ones locked until later
-    const open = !!PX.GAMES[PX.state.game].openWorld;
-    chapters.forEach((ch, i) => {
-      const areas = new Set(ch.areas || []);
-      const reach = (lv, need) => !open || (!need && (+lv || 0) <= (+ch.levelCap || 100) + 3);
-      for (const [k, list] of Object.entries(d.avail)) {
-        if (first[k] !== undefined) continue;
-        if (list.some((a) => areas.has(a.zoneId) && i >= (gate[a.method] || 0) && reach(a.min, a.need))) first[k] = i;
+    // an area stays reachable once its first chapter opens it, so a method, level or gift
+    // unlocked later counts from that later chapter
+    const zoneAt = {};
+    chapters.forEach((ch, i) => (ch.areas || []).forEach((z) => (zoneAt[z] ??= i)));
+    const reachAt = (from, lv, need) => {
+      if (!open) return from;
+      if (need) return chapters.length;
+      for (let i = from; i < chapters.length; i++) if ((+lv || 0) <= (+chapters[i].levelCap || 100) + 3) return i;
+      return chapters.length;
+    };
+    const note = (k, i) => {
+      if (i < chapters.length && !(first[k] <= i)) first[k] = i;
+    };
+    for (const [k, list] of Object.entries(d.avail))
+      for (const a of list) if (a.zoneId in zoneAt) note(k, reachAt(Math.max(zoneAt[a.zoneId], gate[a.method] || 0), a.min, a.need));
+    for (const [k, list] of Object.entries(d.giftAvail))
+      for (const m of list) {
+        if (m.noAvail) continue;
+        const from = m.availableFrom ? chapters.findIndex((c) => c.id === m.availableFrom) : 0;
+        const at = Math.min(chapters.length, ...Object.keys(zoneAt).filter((z) => markerInZone(m, z)).map((z) => zoneAt[z]));
+        if (at < chapters.length) note(k, reachAt(Math.max(at, from), m.level));
       }
-      for (const [k, list] of Object.entries(d.giftAvail)) {
-        if (first[k] !== undefined && first[k] <= i) continue;
-        const ok = (m) => !m.noAvail && (!m.availableFrom || i >= chapters.findIndex((c) => c.id === m.availableFrom));
-        if (list.some((m) => ok(m) && reach(m.level) && [...areas].some((z) => markerInZone(m, z)))) first[k] = Math.min(first[k] ?? 999, i);
-      }
-    });
     // evolutions inherit availability from their pre-evolution, but a level evolution only
     // counts from the first chapter whose suggested level reaches it
     const levelAt = (lv) => {
@@ -112,22 +128,36 @@
       }
       return at;
     };
-    let changed = true;
-    while (changed) {
-      changed = false;
-      for (const p of d.dex.species) {
-        const k = PX.norm(p.name);
-        if (first[k] === undefined) continue;
-        for (const e of p.evolutions || []) {
-          const kk = PX.norm(e.into);
-          const at = Math.max(first[k], evoAt(e.text || "", p));
-          if (at < chapters.length && (first[kk] === undefined || first[kk] > at)) {
-            first[kk] = at;
-            changed = true;
+    const spreadEvolutions = () => {
+      let changed = true;
+      while (changed) {
+        changed = false;
+        for (const p of d.dex.species) {
+          const k = PX.norm(p.name);
+          if (first[k] === undefined) continue;
+          for (const e of p.evolutions || []) {
+            const kk = PX.norm(e.into);
+            const at = Math.max(first[k], evoAt(e.text || "", p));
+            if (at < chapters.length && (first[kk] === undefined || first[kk] > at)) {
+              first[kk] = at;
+              changed = true;
+            }
           }
         }
       }
-    }
+    };
+    spreadEvolutions();
+    // the guide only recommends an unevolved Pokémon once you can get it (its tip says where),
+    // and any other recommendation the map has no source for counts from its chapter on
+    chapters.forEach((ch, i) => {
+      for (const r of ch.recommended || []) {
+        const p = PX.species(r.species);
+        if (!p) continue;
+        const k = PX.norm(p.name);
+        if (first[k] === undefined || (!p.prevo && first[k] > i)) first[k] = i;
+      }
+    });
+    spreadEvolutions();
     d._chapAvail = { first, chapters };
     return d._chapAvail;
   };

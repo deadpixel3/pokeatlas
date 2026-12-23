@@ -457,6 +457,7 @@
       a.href = URL.createObjectURL(blob);
       a.download = `pokeatlas-${PX.state.game}-progress.json`;
       a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     });
     $("btn-import-progress").addEventListener("click", () => $("import-file-input").click());
     $("import-file-input").addEventListener("change", async (e) => {
@@ -464,12 +465,15 @@
       if (!f) return;
       try {
         const obj = JSON.parse(await f.text());
-        const arr = Array.isArray(obj) ? obj : obj.found || [];
-        PX.state.progress[PX.state.game] = new Set(arr);
+        const arr = Array.isArray(obj) ? obj : obj && obj.found;
+        const game = (obj && obj.game) || PX.state.game; // older files are a bare list for the open game
+        if (!Array.isArray(arr) || !arr.every((x) => typeof x === "string") || !Object.hasOwn(PX.GAMES, game))
+          throw new Error("not a progress file");
+        PX.state.progress[game] = new Set(arr);
         PX.saveProgress();
         renderMarkers();
         updateProgress();
-        PX.toast(`Imported ${arr.length} found markers`);
+        PX.toast(`Imported ${arr.length} found markers for ${PX.GAMES[game].label}`);
       } catch (err) {
         PX.toast("Could not read that file");
       }
@@ -490,6 +494,7 @@
       MV.selectedId = null;
       MV._zoneOpen = null;
       clearHighlight();
+      syncForced();
     });
   }
 
@@ -759,6 +764,7 @@
     }
     const seen = new Set();
     for (const z of (L_.places ? [] : L_.zones) || []) {
+      if (z.noLabel) continue; // shares its spot with another area's label
       // overworld: label route/city once; interiors: label each map at its top-left
       const name = z.name;
       const tl = L_.labels || z.inset;
@@ -909,9 +915,10 @@
     });
   }
 
+  const baseZIndex = (m) => (isPortalMarker(m) ? 300 : m.category === "gym" ? 200 : m.category === "master" ? 100 : 0);
+
   function createDomMarker(m) {
-    const zIndexOffset = isPortalMarker(m) ? 300 : m.category === "gym" ? 200 : m.category === "master" ? 100 : 0;
-    const lm = L.marker(ll(m.x, m.y), { icon: makeIcon(m), riseOnHover: !TOUCH, keyboard: false, zIndexOffset });
+    const lm = L.marker(ll(m.x, m.y), { icon: makeIcon(m), riseOnHover: !TOUCH, keyboard: false, zIndexOffset: baseZIndex(m) });
     lm._m = m;
     lm._isCanvas = false;
     bindMarkerEvents(lm, m);
@@ -931,14 +938,37 @@
     return lm;
   }
 
+  const passesFilters = (m) =>
+    !PX.state.hiddenCats[PX.state.game].has(m.category) && !(PX.state.hideFound && PX.isFound(m.id));
+
+  // the open marker stays on the map even when its category or "Hide found" would filter it out
+  function syncForced() {
+    const drop = MV._forcedId;
+    if (drop && drop !== MV.selectedId) {
+      MV._forcedId = null;
+      const m = PX.state.data.markersById[drop];
+      if (!m || !passesFilters(m)) dropMarker(drop);
+    }
+    const sel = MV.selectedId && PX.state.data.markersById[MV.selectedId];
+    if (!sel || sel.layer !== MV.layerId || MV.activeMarkers.includes(sel)) return;
+    MV._forcedId = sel.id;
+    MV.activeMarkers.push(sel);
+    MV.syncViewport();
+  }
+  function dropMarker(id) {
+    MV.activeMarkers = MV.activeMarkers.filter((x) => x.id !== id);
+    const lm = MV.leafletMarkers[id];
+    if (lm) {
+      MV.markerLayer.removeLayer(lm);
+      delete MV.leafletMarkers[id];
+    }
+  }
+
   function renderMarkers(defer = false) {
     MV.markerLayer.clearLayers();
     MV.leafletMarkers = {};
     MV.mountedZoomMode = null;
-    const hidden = PX.state.hiddenCats[PX.state.game];
-    MV.activeMarkers = data().markers.filter(
-      (m) => m.layer === MV.layerId && !hidden.has(m.category) && !(PX.state.hideFound && PX.isFound(m.id))
-    );
+    MV.activeMarkers = data().markers.filter((m) => m.layer === MV.layerId && (passesFilters(m) || m.id === MV._forcedId));
     if (!defer) MV.syncViewport(true);
   }
 
@@ -1012,14 +1042,19 @@
     const m = PX.state.data.markersById[id];
     if (!m) return;
     if (PX.state.hideFound && PX.isFound(id)) {
-      MV.activeMarkers = MV.activeMarkers.filter((x) => x.id !== id);
-      if (lm) {
-        MV.markerLayer.removeLayer(lm);
-        delete MV.leafletMarkers[id];
+      if (MV._forcedId === id) MV._forcedId = null;
+      dropMarker(id);
+      return;
+    }
+    if (!lm) {
+      // unmarked while "Hide found" is on: put it back
+      if (m.layer === MV.layerId && !MV.activeMarkers.includes(m) && (passesFilters(m) || id === MV.selectedId)) {
+        if (!passesFilters(m)) MV._forcedId = id;
+        MV.activeMarkers.push(m);
+        MV.syncViewport();
       }
       return;
     }
-    if (!lm) return;
     if (lm._isCanvas) lm.setStyle(circleStyle(m, MV.selectedId === id));
     else lm.setIcon(makeIcon(m));
     if (MV.selectedId === id) highlight(id);
@@ -1031,7 +1066,7 @@
       const prev = MV.leafletMarkers[MV._highlightedId];
       if (prev) {
         if (prev._isCanvas && prev._m) prev.setStyle(circleStyle(prev._m, false));
-        else if (prev.setZIndexOffset) prev.setZIndexOffset(0);
+        else if (prev.setZIndexOffset) prev.setZIndexOffset(baseZIndex(prev._m));
       }
       MV._highlightedId = null;
     }
@@ -1080,8 +1115,10 @@
     if (fly) {
       pushHistory();
       MV.flyTo(m.layer, m.x, m.y, Math.max(MV.map.getZoom(), 0));
+      syncForced();
       setTimeout(() => highlight(id), 50);
     } else {
+      syncForced();
       highlight(id);
     }
     const c = PX.CATEGORIES[m.category] || { label: m.category, color: "#64748b", icon: "•" };
@@ -1220,8 +1257,11 @@
       });
     $("btn-copy-link").addEventListener("click", () => {
       const url = `${location.origin}${location.pathname}#/${PX.state.game}/map?m=${encodeURIComponent(m.id)}`;
-      navigator.clipboard?.writeText(url);
-      PX.toast("Link copied");
+      const copied = navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject(new Error("no clipboard"));
+      copied.then(
+        () => PX.toast("Link copied"),
+        () => PX.toast("Could not copy the link")
+      );
     });
     body.querySelector(".zone-jump")?.addEventListener("click", (e) => {
       e.preventDefault();
@@ -1249,6 +1289,7 @@
     }
     MV._zoneOpen = zoneId;
     MV.selectedId = null;
+    syncForced();
     const zm = d.map.markers.filter((m) => m.layer === L_.id && inZone(z, m.x, m.y) && PX.CATEGORIES[m.category]?.count);
     const zNpcs = d.map.markers.filter((m) => m.layer === L_.id && inZone(z, m.x, m.y) && m.category === "npc");
     const vers = d.map.meta.versions || [];

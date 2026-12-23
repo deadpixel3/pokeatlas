@@ -6,13 +6,13 @@
   PX.BUILD = ((document.currentScript && document.currentScript.src.match(/[?&]v=([^&]+)/)) || [])[1] || "0";
 
   PX.GAMES = {
-    frlg: { id: "frlg", label: "FireRed & LeafGreen", short: "FRLG", files: ["map", "dex", "guide"], dataVer: "37", accent: "#f97316", gen: 3 },
-    emerald: { id: "emerald", label: "Emerald", short: "Emerald", files: ["map", "dex", "guide"], dataVer: "39", accent: "#10b981", gen: 3 },
-    hgss: { id: "hgss", label: "HeartGold & SoulSilver", short: "HGSS", files: ["map", "dex", "guide"], dataVer: "39", accent: "#eab308", gen: 4 },
-    lgpe: { id: "lgpe", label: "Let's Go, Pikachu! & Eevee!", short: "LGPE", files: ["map", "dex", "guide"], dataVer: "51", accent: "#facc15", gen: 7 },
-    sword: { id: "sword", label: "Sword", short: "Sword", files: ["map", "dex", "guide"], dataVer: "1", accent: "#22a7e0", gen: 8, openWorld: true,
+    frlg: { id: "frlg", label: "FireRed & LeafGreen", short: "FRLG", files: ["map", "dex", "guide"], dataVer: "38", accent: "#f97316", gen: 3 },
+    emerald: { id: "emerald", label: "Emerald", short: "Emerald", files: ["map", "dex", "guide"], dataVer: "40", accent: "#10b981", gen: 3 },
+    hgss: { id: "hgss", label: "HeartGold & SoulSilver", short: "HGSS", files: ["map", "dex", "guide"], dataVer: "40", accent: "#eab308", gen: 4 },
+    lgpe: { id: "lgpe", label: "Let's Go, Pikachu! & Eevee!", short: "LGPE", files: ["map", "dex", "guide"], dataVer: "52", accent: "#facc15", gen: 7 },
+    sword: { id: "sword", label: "Sword", short: "Sword", files: ["map", "dex", "guide"], dataVer: "2", accent: "#22a7e0", gen: 8, openWorld: true,
       catLabels: { tm: "TMs & TRs", pokemon: "Fixed, Gift & Legendary Pokémon", location: "Fly Points & Entrances" } },
-    sv: { id: "sv", label: "Scarlet", short: "Scarlet", files: ["map", "dex", "guide"], dataVer: "1", accent: "#e0483e", gen: 9, openWorld: true,
+    sv: { id: "sv", label: "Scarlet", short: "Scarlet", files: ["map", "dex", "guide"], dataVer: "2", accent: "#e0483e", gen: 9, openWorld: true,
       catLabels: { tm: "TMs", pokemon: "Fixed & Legendary Pokémon", location: "Fly Points & Stakes" } },
   };
 
@@ -56,7 +56,7 @@
     sky: "☁️ Sky (Post-Game Flying)",
     rare_sky: "✨ Rare Sky Spawns (Post-Game · Lure / Combo)",
     rock_smash: "🪨 Rock Smash",
-    headbutt: "🌳 Headbutt Trees",
+    headbutt: "🌳 Headbutt (best odds, vary by tree)",
     old_rod: "🎣 Old Rod",
     good_rod: "🎣 Good Rod",
     super_rod: "🎣 Super Rod",
@@ -81,7 +81,7 @@
   PX.$ = (id) => document.getElementById(id);
   PX.esc = (s) =>
     String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  PX.md = (s) => PX.esc(s).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/\*(.+?)\*/g, "<em>$1</em>");
+  PX.md = (s) => PX.esc(s).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/\*(.+?)\*/g, "<em>$1</em>");
   PX.norm = (s) =>
     String(s || "").toLowerCase().replace(/♀/g, "f").replace(/♂/g, "m").replace(/é/g, "e").replace(/[^a-z0-9]/g, "");
   PX.slug = (s) => String(s || "").toLowerCase().replace(/é/g, "e").replace(/[^a-z0-9]/g, "");
@@ -129,24 +129,31 @@
     }
     // gift/static & in-game trade markers
     d.giftAvail = {};
+    d.denAvail = {}; // species -> [first den marker of each area] (Max Raid Battles)
     for (const m of d.map.markers) {
-      if (m.category === "pokemon") {
-        const sp = m.species || PX.speciesFromTitle(m.title);
-        if (!sp) continue;
-        const k = PX.norm(sp);
-        (d.giftAvail[k] = d.giftAvail[k] || []).push(m);
-      } else if (m.trade || (m.trades && m.trades.length)) {
-        const trs = m.trades && m.trades.length ? m.trades : [m.trade];
-        const seenSp = new Set();
-        for (const tr of trs) {
-          if (!tr || !tr.receive) continue;
-          const k = PX.norm(tr.receive);
-          if (seenSp.has(k)) continue;
-          seenSp.add(k);
-          (d.giftAvail[k] = d.giftAvail[k] || []).push(m);
+      for (const k of new Set(PX.markerSpecies(m).map(PX.norm))) (d.giftAvail[k] = d.giftAvail[k] || []).push(m);
+      for (const i of m.den || [])
+        for (const row of (d.map.dens || [])[i] || []) {
+          const k = PX.norm(row[0]);
+          const list = (d.denAvail[k] = d.denAvail[k] || []);
+          if (!list.some((x) => x.map === m.map)) list.push(m);
         }
-      }
     }
+  };
+
+  // every species a marker hands out: gifts and statics, "one of these" choices, trades, prize shops
+  PX.markerSpecies = (m) => {
+    const out = [...(m.gives || [])];
+    if (m.category === "pokemon" && !out.length) out.push(m.species || PX.speciesFromTitle(m.title));
+    for (const tr of m.trades && m.trades.length ? m.trades : [m.trade]) if (tr) out.push(tr.receive);
+    for (const s of m.shop || []) out.push(s.species);
+    return out.filter(Boolean);
+  };
+  // number of places a species can be caught or received
+  PX.sourceCount = (name) => {
+    const d = PX.state.data;
+    const k = PX.norm(name);
+    return [d.avail, d.giftAvail, d.denAvail].reduce((n, ix) => n + ((ix && ix[k]) || []).length, 0);
   };
 
   // zone hit test: bounding box, then the real outline when the zone has one

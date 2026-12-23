@@ -53,7 +53,8 @@ window.GAME_DATA["hgss"].guide = {
     "MAP_CHERRYGROVE",
     "MAP_ROUTE_30",
     "MAP_ROUTE_30_MR_POKEMON_HOUSE",
-    "MAP_NEW_BARK_ELMS_LAB_1F"
+    "MAP_NEW_BARK_ELMS_LAB_1F",
+    "MAP_ROUTE_30_APRICORN_HOUSE"
    ],
    "levelCap": 6,
    "steps": [
@@ -106,7 +107,9 @@ window.GAME_DATA["hgss"].guide = {
     "MAP_ROUTE_30",
     "MAP_ROUTE_31",
     "MAP_DARK_CAVE_ROUTE_31_SIDE",
-    "MAP_VIOLET"
+    "MAP_VIOLET",
+    "MAP_ROUTE_31_VIOLET_GATEHOUSE",
+    "MAP_VIOLET_BELLSPROUT_ONYX_TRADE_HOUSE"
    ],
    "levelCap": 10,
    "steps": [
@@ -224,9 +227,8 @@ window.GAME_DATA["hgss"].guide = {
    "summary": "Take a short detour west of Route 32 to solve the Kabuto sliding puzzle and unlock the Unown Report.",
    "areas": [
     "MAP_RUINS_OF_ALPH",
-    "MAP_RUINS_OF_ALPH_RESEARCH_CENTER",
-    "MAP_RUINS_OF_ALPH_NORTHEAST_ENTRANCE_FIRST_ROOM",
-    "MAP_RUINS_OF_ALPH_UNDERGROUND_HALL"
+    "MAP_RUINS_OF_ALPH_UNDERGROUND_HALL",
+    "MAP_RUINS_OF_ALPH_NORTHEAST_ENTRANCE_SECOND_ROOM"
    ],
    "levelCap": 13,
    "steps": [
@@ -291,7 +293,9 @@ window.GAME_DATA["hgss"].guide = {
    "areas": [
     "MAP_ROUTE_33",
     "MAP_AZALEA",
-    "MAP_SLOWPOKE_WELL_B1F"
+    "MAP_SLOWPOKE_WELL_B1F",
+    "MAP_SLOWPOKE_WELL_ENTRANCE",
+    "MAP_AZALEA_KURT_HOUSE"
    ],
    "levelCap": 15,
    "steps": [
@@ -331,7 +335,6 @@ window.GAME_DATA["hgss"].guide = {
    "title": "Azalea Gym: Bugsy & Rival Silver",
    "summary": "Ride the Spinarak web cars across Azalea Gym, survive Bugsy's Technician Scyther for the Hive Badge, and defeat Rival Silver at the west exit.",
    "areas": [
-    "MAP_AZALEA_GYM_ENTRANCE",
     "MAP_AZALEA_GYM",
     "MAP_AZALEA"
    ],
@@ -383,9 +386,9 @@ window.GAME_DATA["hgss"].guide = {
    "title": "Ilex Forest",
    "summary": "Herd both runaway Farfetch'd back to the Charcoal Maker's apprentice for HM01 Cut, and learn Headbutt from the forest tutor.",
    "areas": [
-    "MAP_AZALEA_ILEX_FOREST_GATEHOUSE",
     "MAP_ILEX_FOREST",
-    "MAP_ROUTE_34_ILEX_FOREST_GATEHOUSE"
+    "MAP_ROUTE_34_ILEX_FOREST_GATEHOUSE",
+    "MAP_AZALEA_CHARCOAL_KILN"
    ],
    "levelCap": 17,
    "steps": [
@@ -431,7 +434,11 @@ window.GAME_DATA["hgss"].guide = {
     "MAP_GOLDENROD_DEPARTMENT_STORE_5F",
     "MAP_GOLDENROD_RADIO_TOWER_1F",
     "MAP_GOLDENROD_TUNNEL_B1F",
-    "MAP_GOLDENROD_GAME_CORNER"
+    "MAP_GOLDENROD_GAME_CORNER",
+    "MAP_ROUTE_34_DAYCARE",
+    "MAP_GOLDENROD_DEPARTMENT_STORE_6F",
+    "MAP_GOLDENROD_FRIENDSHIP_CHECKER_HOUSE",
+    "MAP_GOLDENROD_NAME_RATER_HOUSE"
    ],
    "levelCap": 19,
    "steps": [
@@ -518,7 +525,8 @@ window.GAME_DATA["hgss"].guide = {
     "MAP_ROUTE_35_GOLDENROD_GATEHOUSE",
     "MAP_ROUTE_35_NATIONAL_PARK_POKEATHALON_GATEHOUSE",
     "MAP_NATIONAL_PARK",
-    "MAP_POKEATHLON_DOME"
+    "MAP_POKEATHLON_DOME",
+    "MAP_POKEATHLON_DOME_INTERIOR_1F"
    ],
    "levelCap": 20,
    "steps": [
@@ -557,7 +565,6 @@ window.GAME_DATA["hgss"].guide = {
    "summary": "Awaken and catch the static Sudowoodo blocking Route 36, claim HM06 Rock Smash, and continue north into Ecruteak City.",
    "areas": [
     "MAP_ROUTE_36",
-    "MAP_ROUTE_36_NATIONAL_PARK_GATEHOUSE",
     "MAP_ROUTE_37"
    ],
    "levelCap": 21,
@@ -645,7 +652,11 @@ window.GAME_DATA["hgss"].guide = {
    "title": "Ecruteak Gym: Morty",
    "summary": "Navigate the pitch-black phantom walkways of Ecruteak Gym and defeat Ghost-type Gym Leader Morty for the Fog Badge.",
    "areas": [
-    "MAP_ECRUTEAK_GYM"
+    "MAP_ECRUTEAK_GYM",
+    "MAP_UNION_CAVE_B2F",
+    "MAP_RUINS_OF_ALPH_NORTHWEST_ENTRANCE_SECOND_ROOM",
+    "MAP_RUINS_OF_ALPH_SOUTHEAST_ENTRANCE_SECOND_ROOM",
+    "MAP_RUINS_OF_ALPH_SOUTHWEST_ENTRANCE_SECOND_ROOM"
    ],
    "levelCap": 25,
    "steps": [
@@ -693,13 +704,15 @@ window.GAME_DATA["hgss"].guide = {
     "MAP_ROUTE_39",
     "MAP_OLIVINE",
     "MAP_OLIVINE_NORTHWEST_HOUSE",
-    "MAP_OLIVINE_LIGHTHOUSE_1F",
     "MAP_OLIVINE_LIGHTHOUSE_2F",
     "MAP_OLIVINE_LIGHTHOUSE_3F",
     "MAP_OLIVINE_LIGHTHOUSE_4F",
     "MAP_OLIVINE_LIGHTHOUSE_5F",
     "MAP_OLIVINE_LIGHTHOUSE_EXTERIOR",
-    "MAP_OLIVINE_LIGHTHOUSE_LIGHT_ROOM"
+    "MAP_OLIVINE_LIGHTHOUSE_LIGHT_ROOM",
+    "MAP_ROUTE_39_MOOMOO_FARM_HOUSE",
+    "MAP_ROUTE_39_MOOMOO_FARM_STABLE",
+    "MAP_OLIVINE_NORTH_HOUSE"
    ],
    "levelCap": 28,
    "steps": [
@@ -850,7 +863,11 @@ window.GAME_DATA["hgss"].guide = {
     "MAP_ROUTE_43",
     "MAP_LAKE_OF_RAGE",
     "MAP_LAKE_OF_RAGE_HIDDEN_POWER_HOUSE",
-    "MAP_ROUTE_30_MR_POKEMON_HOUSE"
+    "MAP_ROUTE_30_MR_POKEMON_HOUSE",
+    "MAP_MOUNT_MORTAR_1F_BACK",
+    "MAP_MOUNT_MORTAR_B1F",
+    "MAP_SLOWPOKE_WELL_B2F",
+    "MAP_ROUTE_43_GATEHOUSE"
    ],
    "levelCap": 32,
    "steps": [
@@ -927,7 +944,6 @@ window.GAME_DATA["hgss"].guide = {
    "title": "Mahogany Gym: Pryce",
    "summary": "Slide across all three frozen rooms of Mahogany Gym and defeat Ice-type Gym Leader Pryce for the Glacier Badge.",
    "areas": [
-    "MAP_MAHOGANY_GYM_ROOM_1",
     "MAP_MAHOGANY_GYM_ROOM_2",
     "MAP_MAHOGANY_GYM_LEADER_ROOM"
    ],
@@ -983,7 +999,8 @@ window.GAME_DATA["hgss"].guide = {
     "MAP_GOLDENROD_RADIO_TOWER_OBSERVATION_DECK",
     "MAP_GOLDENROD_TUNNEL_B1F",
     "MAP_GOLDENROD_TUNNEL_B2F",
-    "MAP_GOLDENROD_TUNNEL_WAREHOUSE"
+    "MAP_GOLDENROD_TUNNEL_WAREHOUSE",
+    "MAP_GOLDENROD_DEPARTMENT_STORE_BASEMENT"
    ],
    "levelCap": 38,
    "steps": [
@@ -1088,7 +1105,9 @@ window.GAME_DATA["hgss"].guide = {
     "MAP_DRAGONS_DEN",
     "MAP_DRAGONS_DEN_SHRINE",
     "MAP_ROUTE_45",
-    "MAP_DARK_CAVE_ROUTE_45_SIDE"
+    "MAP_DARK_CAVE_ROUTE_45_SIDE",
+    "MAP_BLACKTHORN_EAST_HOUSE",
+    "MAP_ROUTE_46"
    ],
    "levelCap": 41,
    "steps": [
@@ -1138,14 +1157,23 @@ window.GAME_DATA["hgss"].guide = {
    "areas": [
     "MAP_NEW_BARK_ELMS_LAB_1F",
     "MAP_ECRUTEAK_DANCE_THEATER",
-    "MAP_ECRUTEAK_BELL_TOWER_BARRIER_STATION",
-    "MAP_BELL_TOWER_1F",
     "MAP_BELL_TOWER_9F",
     "MAP_BELL_TOWER_ROOF",
     "MAP_WHIRL_ISLANDS_1F",
     "MAP_WHIRL_ISLANDS_B1F",
     "MAP_WHIRL_ISLANDS_B2F",
-    "MAP_WHIRL_ISLANDS_B3F_LUGIA_CAVE"
+    "MAP_WHIRL_ISLANDS_B3F_LUGIA_CAVE",
+    "MAP_BELLCHIME_TOWER",
+    "MAP_BELL_TOWER_2F",
+    "MAP_BELL_TOWER_3F",
+    "MAP_BELL_TOWER_4F",
+    "MAP_BELL_TOWER_5F",
+    "MAP_BELL_TOWER_6F",
+    "MAP_BELL_TOWER_7F",
+    "MAP_BELL_TOWER_8F",
+    "MAP_BELL_TOWER_10F",
+    "MAP_WHIRL_ISLANDS_B3F",
+    "MAP_MOUNT_MORTAR_2F"
    ],
    "levelCap": 45,
    "steps": [
@@ -1206,10 +1234,11 @@ window.GAME_DATA["hgss"].guide = {
     "MAP_ROUTE_27",
     "MAP_TOHJO_FALLS",
     "MAP_ROUTE_26",
-    "MAP_ROUTE_22_POKEMON_LEAGUE_RECEPTION_GATE",
     "MAP_VICTORY_ROAD_1F",
     "MAP_VICTORY_ROAD_2F",
-    "MAP_VICTORY_ROAD_3F"
+    "MAP_VICTORY_ROAD_3F",
+    "MAP_ROUTE_27_HOUSE",
+    "MAP_ROUTE_26_NORTH_HOUSE"
    ],
    "levelCap": 42,
    "steps": [
@@ -1303,11 +1332,14 @@ window.GAME_DATA["hgss"].guide = {
    "summary": "Collect the S.S. Ticket from Prof. Elm, receive the National Pokédex from Prof. Oak, and sail aboard the S.S. Aqua to Vermilion City.",
    "areas": [
     "MAP_NEW_BARK_ELMS_LAB_1F",
-    "MAP_SS_AQUA_OLIVINE_PORT_INTERIOR",
-    "MAP_SS_AQUA_1F",
     "MAP_SS_AQUA_B1F",
     "MAP_SS_AQUA_CAPTAIN_ROOM",
-    "MAP_SS_AQUA_VERMILION_PORT_INTERIOR"
+    "MAP_SS_AQUA_OLIVINE_PORT_EXTERIOR",
+    "MAP_SS_AQUA_1F_NORTHEAST_ROOMS",
+    "MAP_SS_AQUA_1F_NORTHWEST_ROOMS",
+    "MAP_SS_AQUA_1F_SOUTHEAST_ROOMS",
+    "MAP_SS_AQUA_1F_SOUTHWEST_ROOMS",
+    "MAP_SS_AQUA_VERMILION_PORT_EXTERIOR"
    ],
    "levelCap": 50,
    "steps": [
@@ -1338,7 +1370,8 @@ window.GAME_DATA["hgss"].guide = {
    "summary": "Explore Vermilion City, crack the Gym's double trash-can switch puzzle, and defeat Electric-type Leader Lt. Surge for the Thunder Badge.",
    "areas": [
     "MAP_VERMILION",
-    "MAP_VERMILION_GYM"
+    "MAP_VERMILION_GYM",
+    "MAP_VERMILION_POKEMON_FAN_CLUB"
    ],
    "levelCap": 53,
    "steps": [
@@ -1376,11 +1409,12 @@ window.GAME_DATA["hgss"].guide = {
     "MAP_ROUTE_6",
     "MAP_SAFFRON",
     "MAP_SAFFRON_GYM",
-    "MAP_SAFFRON_COPYCAT_HOUSE_1F",
     "MAP_SAFFRON_COPYCAT_HOUSE_2F",
     "MAP_SAFFRON_FIGHTING_DOJO",
     "MAP_SAFFRON_SILPH_CO_HQ",
-    "MAP_SAFFRON_MAGNET_TRAIN_STATION_1F"
+    "MAP_SAFFRON_MAGNET_TRAIN_STATION_1F",
+    "MAP_SAFFRON_MR_PSYCHIC_HOUSE",
+    "MAP_SAFFRON_SILPH_CO_ROTOM_ROOM"
    ],
    "levelCap": 55,
    "steps": [
@@ -1421,11 +1455,13 @@ window.GAME_DATA["hgss"].guide = {
     "MAP_CERULEAN",
     "MAP_ROUTE_9",
     "MAP_ROUTE_10",
-    "MAP_ROUTE_10_POWER_PLANT_BROKEN",
     "MAP_ROUTE_10_POWER_PLANT_REPAIRED",
     "MAP_ROUTE_24",
     "MAP_ROUTE_25",
-    "MAP_CERULEAN_GYM"
+    "MAP_CERULEAN_GYM",
+    "MAP_ROUTE_5_HOUSE",
+    "MAP_ROUTE_5_UNDERGROUND_PATH",
+    "MAP_ROUTE_25_SEA_COTTAGE"
    ],
    "levelCap": 54,
    "steps": [
@@ -1475,7 +1511,9 @@ window.GAME_DATA["hgss"].guide = {
     "MAP_ROUTE_12_FISHING_BROTHER_HOUSE",
     "MAP_ROUTE_13",
     "MAP_ROUTE_14",
-    "MAP_ROUTE_15"
+    "MAP_ROUTE_15",
+    "MAP_LAVENDER_RADIO_STATION",
+    "MAP_LAVENDER_NAME_RATER"
    ],
    "levelCap": 50,
    "steps": [
@@ -1509,8 +1547,11 @@ window.GAME_DATA["hgss"].guide = {
     "MAP_CELADON_DEPARTMENT_STORE_3F",
     "MAP_CELADON_DEPARTMENT_STORE_4F",
     "MAP_CELADON_DEPARTMENT_STORE_5F",
-    "MAP_CELADON_GAME_CORNER",
-    "MAP_CELADON_GYM"
+    "MAP_CELADON_GYM",
+    "MAP_CELADON_DEPARTMENT_STORE_ROOF",
+    "MAP_CELADON_CONDOMINIUMS_3F",
+    "MAP_CELADON_CONDOMINIUMS_ROOF_ROOM",
+    "MAP_CELADON_PRIZE_CORNER"
    ],
    "levelCap": 56,
    "steps": [
@@ -1552,7 +1593,8 @@ window.GAME_DATA["hgss"].guide = {
     "MAP_ROUTE_18",
     "MAP_FUCHSIA",
     "MAP_FUCHSIA_GYM",
-    "MAP_FUCHSIA_PAL_PARK_ENTRANCE"
+    "MAP_ROUTE_16_EAST",
+    "MAP_ROUTE_19"
    ],
    "levelCap": 50,
    "steps": [
@@ -1593,7 +1635,9 @@ window.GAME_DATA["hgss"].guide = {
     "MAP_DIGLETT_CAVE",
     "MAP_ROUTE_2",
     "MAP_ROUTE_2_EAST",
-    "MAP_VIRIDIAN_FOREST"
+    "MAP_VIRIDIAN_FOREST",
+    "MAP_ROUTE_2_HOUSE",
+    "MAP_ROUTE_2_SOUTHEAST_GATEHOUSE"
    ],
    "levelCap": 50,
    "steps": [
@@ -1629,7 +1673,11 @@ window.GAME_DATA["hgss"].guide = {
     "MAP_PEWTER_GYM",
     "MAP_ROUTE_3",
     "MAP_MOUNT_MOON",
-    "MAP_MOUNT_MOON_SQUARE"
+    "MAP_MOUNT_MOON_SQUARE",
+    "MAP_PEWTER_MUSEUM_OF_SCIENCE",
+    "MAP_ROUTE_4",
+    "MAP_MOUNT_MOON_SQUARE_ENTRANCE",
+    "MAP_MOUNT_MOON_SQUARE_SHOP"
    ],
    "levelCap": 54,
    "steps": [
@@ -1674,7 +1722,8 @@ window.GAME_DATA["hgss"].guide = {
     "MAP_ROUTE_21",
     "MAP_CINNABAR_ISLAND",
     "MAP_ROUTE_20",
-    "MAP_SEAFOAM_ISLANDS_CINNABAR_GYM"
+    "MAP_SEAFOAM_ISLANDS_CINNABAR_GYM",
+    "MAP_PALLET_TOWN_BLUES_HOUSE_1F"
    ],
    "levelCap": 59,
    "steps": [
@@ -1755,7 +1804,6 @@ window.GAME_DATA["hgss"].guide = {
    "summary": "Cross Route 28, ascend the snowy cliffs and caverns of Mt. Silver using Rock Climb, Surf, and Waterfall, and discover Moltres's Chamber.",
    "areas": [
     "MAP_ROUTE_22",
-    "MAP_ROUTE_22_POKEMON_LEAGUE_RECEPTION_GATE",
     "MAP_ROUTE_28",
     "MAP_MOUNT_SILVER",
     "MAP_MOUNT_SILVER_CAVE_1F",
@@ -1764,7 +1812,8 @@ window.GAME_DATA["hgss"].guide = {
     "MAP_MOUNT_SILVER_CAVE_UPPER_MOUNTAINSIDE",
     "MAP_MOUNT_SILVER_CAVE_3F",
     "MAP_MOUNT_SILVER_CAVE_EXPERT_BELT_CHAMBER",
-    "MAP_MOUNT_SILVER_CAVE_MOLTRES_CHAMBER"
+    "MAP_MOUNT_SILVER_CAVE_MOLTRES_CHAMBER",
+    "MAP_ROUTE_28_HOUSE"
    ],
    "levelCap": 75,
    "steps": [
@@ -1905,7 +1954,11 @@ window.GAME_DATA["hgss"].guide = {
     "MAP_ROUTE_47",
     "MAP_EMBEDDED_TOWER_KYOGRE_ROOM",
     "MAP_EMBEDDED_TOWER_GROUDON_ROOM",
-    "MAP_EMBEDDED_TOWER_RAYQUAZA_ROOM"
+    "MAP_EMBEDDED_TOWER_RAYQUAZA_ROOM",
+    "MAP_CLIFF_EDGE_GATE",
+    "MAP_CLIFF_CAVE",
+    "MAP_ROUTE_48",
+    "MAP_SAFARI_ZONE_GATE"
    ],
    "levelCap": 50,
    "steps": [

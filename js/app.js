@@ -286,11 +286,12 @@
     }
     const nq = PX.norm(q);
     const d = PX.state.data;
+    if (!d || !d.speciesByNorm) return; // still loading
     const res = [];
     // Pokémon
     for (const p of d.dex.species) {
       if (PX.norm(p.name).includes(nq) || String(p.nat) === q) {
-        const av = (d.avail[PX.norm(p.name)] || []).length + (d.giftAvail[PX.norm(p.name)] || []).length;
+        const av = PX.sourceCount(p.name);
         res.push({ kind: "dex", score: PX.norm(p.name).startsWith(nq) ? 0 : 1, html: `${PX.pokeIcon(p.name)}<span class="sr-title">${esc(p.name)}</span><span class="sr-sub">#${p.nat} · ${av ? "Pokédex + " + av + " locations" : "Pokédex"}</span>`, go: () => PX.go(`dex/${encodeURIComponent(p.name)}`) });
       }
     }

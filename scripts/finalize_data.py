@@ -467,6 +467,7 @@ def finalize_frlg():
                  "versions": ["FR", "LG"]})
     relayout_frlg(data)
     mark_frlg_event_islands(data)
+    patch_map("frlg", data)
     spread_overlapping_markers(data["markers"])
     meta["totalMarkers"] = len(data["markers"])
     tile_layers("frlg", data["layers"])
@@ -567,10 +568,10 @@ GIFT_MERGES = {
         "One scarf for each contest condition (Cool, Beauty, Cute, Smart, Tough) when your lead Pokémon's "
         "condition is high enough."),
     "Mossdeep City Space Center 1F": (None, None),
-    "Battle Frontier Scotts House": ("Gift: Lansat Berry and Starf Berry",
+    "Battle Frontier Scott's House": ("Gift: Lansat Berry and Starf Berry",
         "Scott gives a Lansat Berry once you have all 7 Silver Symbols and a Starf Berry for all 7 Gold Symbols."),
     "Sootopolis City": ("Gift: Figy Berry or Iapapa Berry", "One of the two, picked at random."),
-    "Route 123 Berry Masters House": ("Gift: Spelon, Pamtre, Watmel, Durin or Belue Berry",
+    "Route 123 Berry Master's House": ("Gift: Spelon, Pamtre, Watmel, Durin or Belue Berry",
         "The Berry Master's wife gives one of these rare Berries for each special phrase you tell her "
         "(other phrases get a normal Berry)."),
     "Route 109 Seashore House": ("Gift: Soda Pop ×6",
@@ -719,8 +720,7 @@ def apply_avail_hints(data, game):
 
 
 EMERALD_GIFT_TIMING = {
-    "MAP_DEWFORD_TOWN_HALL:gift:1": ("after Norman", "This man only appears in Dewford Hall after you beat Norman "
-                                     "(FLAG_HIDE_DEWFORD_HALL_SLUDGE_BOMB_MAN is cleared in the Petalburg Gym)."),
+    "MAP_DEWFORD_TOWN_HALL:gift:1": ("after Norman", "This man only appears in Dewford Hall after you beat Norman."),
     "MAP_MAUVILLE_CITY:gift:1": ("after Norman", "Wattson waits outside in Mauville and gives you this after you beat Norman."),
     "MAP_MAUVILLE_CITY:gift:2": ("after New Mauville", "Wattson's reward for switching off the New Mauville generator."),
     "MAP_FALLARBOR_TOWN_COZMOS_HOUSE:gift:1": ("for the Meteorite", "Professor Cozmo is home after Mt. Chimney and trades this for the Meteorite."),
@@ -942,6 +942,7 @@ def fix_emerald_data():
     """Corrections to the Emerald map/dex data (idempotent)."""
     mp, dp = DATA / "emerald" / "map.js", DATA / "emerald" / "dex.js"
     data = _fix_text(load_js(mp, "map"))
+    fix_place_names(data)
     ms = data["markers"]
     # Remove previous idempotent injections before re-adding cleanly
     ms[:] = [m for m in ms if ":imp_npc:" not in m["id"] and m["id"] != "MAP_BATTLE_FRONTIER_OUTSIDE_EAST:static:sudowoodo"]
@@ -1033,6 +1034,7 @@ def fix_emerald_data():
                 {"name": "TM24 (Thunderbolt)", "priceText": "4,000 Coins", "icon": "assets/sprites/items/tm24.png"},
                 {"name": "TM13 (Ice Beam)", "priceText": "4,000 Coins", "icon": "assets/sprites/items/tm13.png"},
             ]
+    patch_map("emerald", data)
     spread_overlapping_markers(ms)
     data["meta"]["totalMarkers"] = len(ms)
     write_js(mp, "emerald", "map", data)
@@ -1044,6 +1046,119 @@ def fix_emerald_data():
     if fp.exists():
         write_js(fp, "frlg", "dex", _fix_text(load_js(fp, "dex")))
     print("emerald: data fixes applied,", len(ms), "markers")
+
+
+# Place names whose apostrophe is missing from the decomp's constants.
+OWNERS = ("Birch|Brendan|May|Steven|Fossil Maniac|Captain|Champion|Drake|Glacia|Phoebe|Sidney|Cutter|Cozmo|Treasure Hunter|"
+          "Move Relearner|Friendship Rater|Name Rater|Move Deleter|Winstrate Family|Berry Master|Scott|Kirk|Blue")
+OWNER_RE = re.compile(rf"\b({OWNERS})s (?=House|Lab|Room|Office|Tunnel|Cave)")
+
+
+def fix_place_names(o):
+    if isinstance(o, list):
+        for v in o:
+            fix_place_names(v)
+    elif isinstance(o, dict):
+        for k, v in o.items():
+            if k in ("name", "map", "title", "details") and isinstance(v, str):
+                v = OWNER_RE.sub(r"\1's ", v)
+                o[k] = v.replace("Cave Of Origin", "Cave of Origin").replace("Lotad And Seedot", "Lotad and Seedot")
+            else:
+                fix_place_names(v)
+
+
+# Markers that hand out one of several Pokémon (or all of them).
+GIVES = {
+    "frlg": {"kanto:CinnabarIsland_PokemonLab_ExperimentRoom:service:1": ["Omanyte", "Kabuto", "Aerodactyl"]},
+    "lgpe": {"lgpe:poke:11": ["Omanyte", "Kabuto"], "lgpe:poke:13": ["Hitmonlee", "Hitmonchan"]},
+    "sword": {
+        "sw:gift:grookey": ["Grookey", "Scorbunny", "Sobble"],
+        "sw:gift:bulbasaur": ["Bulbasaur", "Squirtle"],
+        "sw:leg:regi2": ["Regieleki", "Regidrago"],
+        "sw:leg:steed": ["Glastrier", "Spectrier"],
+        "sw:leg:birds": ["Galarian Articuno", "Galarian Zapdos", "Galarian Moltres"],
+    },
+}
+# pokeemerald wild_encounters.json, MAP_DESERT_UNDERPASS
+DESERT_UNDERPASS = {"E": {"land": [
+    {"species": "Ditto", "min": 38, "max": 45, "rate": 50},
+    {"species": "Whismur", "min": 35, "max": 38, "rate": 34},
+    {"species": "Loudred", "min": 38, "max": 44, "rate": 16},
+]}}
+
+
+def patch_map(game, data):
+    """Small corrections to a game's map data. Running it again changes nothing."""
+    ms = data["markers"]
+    by_id = {m["id"]: m for m in ms}
+    zones = {z["id"]: (L["id"], z) for L in data["layers"] for z in L.get("zones", [])}
+
+    def add(mid, layer, place, x, y, title, species, level, details, **extra):
+        if mid not in by_id:
+            ms.append({"id": mid, "layer": layer, "category": "pokemon", "species": species, "level": level, "map": place,
+                       "x": x, "y": y, "title": title, "details": details, **extra})
+
+    for mid, species in GIVES.get(game, {}).items():
+        by_id[mid]["gives"] = species
+    if game in ("emerald", "hgss"):
+        fix_place_names(data)
+
+    if game == "frlg":
+        # Interiors are not drawn on this map, so the starter balls sit in a row under the lab's door.
+        rival = by_id["kanto:PalletTown_ProfessorOaksLab:rival"]
+        for tx, sp in ((8, "Bulbasaur"), (9, "Squirtle"), (10, "Charmander")):
+            add(f"kanto:PalletTown_ProfessorOaksLab:starter:{sp.lower()}", rival["layer"], rival["map"],
+                rival["x"] + (tx - 9) * 20, rival["y"] + 24, f"Starter: {sp} (Lv. 5)", sp, 5,
+                "Pick one of the three Poké Balls on Professor Oak's table.")
+        # pokefirered src/roamer.c; released by Celio in the One Island Pokémon Center.
+        celio = by_id["sevii:OneIsland_PokemonCenter_1F:item:2"]
+        for i, (sp, starter) in enumerate((("Entei", "Bulbasaur"), ("Raikou", "Squirtle"), ("Suicune", "Charmander"))):
+            add(f"sevii:OneIsland_PokemonCenter_1F:roamer:{sp.lower()}", celio["layer"], celio["map"],
+                celio["x"] + 24 * (i + 1), celio["y"], f"Roaming: {sp} (Lv. 50, if you chose {starter})", sp, 50,
+                f"Starts roaming Kanto once Celio's Network Machine is fixed. Only if your first partner was {starter}.",
+                availableFrom="p06")
+
+    if game == "emerald":
+        for m in ms:
+            if m["id"] == "MAP_DEWFORD_TOWN_HALL:gift:1":
+                m["details"] = re.sub(r" \(FLAG_\w+ is cleared in the Petalburg Gym\)", "", m["details"])
+        # Three leftover Ruby/Sapphire floors that Emerald never lets you enter.
+        unused = [z for z in zones if z.startswith("MAP_CAVE_OF_ORIGIN_UNUSED_")]
+        if unused:
+            layer = next(L for L in data["layers"] if L["id"] == zones[unused[0]][0])
+            img = Image.open(ROOT / layer["image"]).convert("RGB")
+            for z in (zones[u][1] for u in unused):
+                img.paste((15, 23, 42), (z["x"] - 8, z["y"] - 8, z["x"] + z["w"] + 8, z["y"] + z["h"] + 8))
+            img.save(ROOT / layer["image"], optimize=True)
+            layer["zones"] = [z for z in layer["zones"] if z["id"] not in unused]
+            ms[:] = [m for m in ms if not m["id"].startswith("MAP_CAVE_OF_ORIGIN_UNUSED_")]
+        if "MAP_DESERT_UNDERPASS" not in zones:
+            lid, tun = zones["MAP_ROUTE114_FOSSIL_MANIACS_TUNNEL"]
+            next(L for L in data["layers"] if L["id"] == lid)["zones"].append({
+                "id": "MAP_DESERT_UNDERPASS", "name": "Desert Underpass", "x": tun["x"] + 48, "y": tun["y"], "w": 112, "h": 56,
+                "hasEncounters": True, "encounters": DESERT_UNDERPASS, "inset": True, "noLabel": True,
+                "note": "The cave itself is not drawn here. It opens at the back of this tunnel after you enter the Hall of Fame."})
+        lid, z = zones["MAP_ROUTE101"]
+        for i, sp in enumerate(("Treecko", "Torchic", "Mudkip")):  # Birch's bag: tile (7, 14)
+            add(f"MAP_ROUTE101:starter:{sp.lower()}", lid, z["name"], z["x"] + (6 + i) * 16 + 8, z["y"] + 14 * 16 + 8,
+                f"Starter: {sp} (Lv. 5)", sp, 5, "Pick one of the three Poké Balls in Professor Birch's bag.")
+        for who in ("BRENDANS", "MAYS"):  # data/scripts/players_house.inc, src/roamer.c
+            mom = by_id[f"MAP_LITTLEROOT_TOWN_{who}_HOUSE_1F:gift:1"]
+            add(f"MAP_LITTLEROOT_TOWN_{who}_HOUSE_1F:roamer", mom["layer"], mom["map"], mom["x"] + 32, mom["y"],
+                f"Roaming: Latias or Latios (Lv. 40, if you play as {who[:-1].title()}, postgame)", "Latias", 40,
+                "After the Hall of Fame, a news flash comes on the TV at home. Answer red for Latias or blue for Latios: "
+                "that one starts roaming Hoenn.", gives=["Latias", "Latios"], availableFrom="p01")
+
+    if game == "lgpe":
+        for m in ms:
+            if m.get("icon") == "assets/sprites/items/voltorbcandy.png":  # no such sprite: any species candy will do
+                m["icon"] = "assets/sprites/items/pikachucandy.png"
+
+    if game == "sv":
+        layer = next(L for L in data["layers"] if L["id"] == "paldea")
+        p = next(p for p in layer["places"] if p["name"] == "Cabo Poco")
+        add("sv:gift:starter", "paldea", "Cabo Poco", p["x"], p["y"], "Sprigatito, Fuecoco or Quaxly (Lv. 5)", "Sprigatito", 5,
+            "Director Clavell lets you choose your first partner outside your house.", gives=["Sprigatito", "Fuecoco", "Quaxly"], sub="Gift")
 
 
 def finalize_emerald():
@@ -1062,6 +1177,7 @@ def finalize_hgss():
     if not p.exists():
         return
     data = load_js(p, "map")
+    patch_map("hgss", data)
     spread_overlapping_markers(data["markers"])
     tile_layers("hgss", data["layers"])
     data["meta"]["totalMarkers"] = len(data["markers"])
@@ -1074,6 +1190,7 @@ def finalize_lgpe():
     if not p.exists():
         return
     data = load_js(p, "map")
+    patch_map("lgpe", data)
     spread_overlapping_markers(data["markers"])
     tile_layers("lgpe", data["layers"], lossless=False, quality=88)
     data["meta"]["totalMarkers"] = len(data["markers"])
@@ -1086,6 +1203,7 @@ def finalize_sv():
     if not p.exists():
         return
     data = load_js(p, "map")
+    patch_map("sv", data)
     # The source images stay in .repo: only the tiles are published.
     tile_layers("sv", data["layers"], lossless=False, quality=86, src=ROOT / ".repo" / "scarlet")
     data["meta"]["totalMarkers"] = len(data["markers"])
@@ -1098,6 +1216,7 @@ def finalize_sword():
     if not p.exists():
         return
     data = load_js(p, "map")
+    patch_map("sword", data)
     # The rendered layers stay in .repo: only the tiles are published.
     tile_layers("sword", data["layers"], lossless=False, quality=84, src=ROOT / ".repo" / "sword" / "layers")
     data["meta"]["totalMarkers"] = len(data["markers"])
@@ -1107,6 +1226,15 @@ def finalize_sword():
 
 if __name__ == "__main__":
     steps = {"frlg": finalize_frlg, "emerald": finalize_emerald, "hgss": finalize_hgss, "lgpe": finalize_lgpe, "sword": finalize_sword, "sv": finalize_sv}
+    if sys.argv[1:2] == ["patch"]:  # only the small corrections, without laying out or tiling anything
+        for g in sys.argv[2:] or list(steps):
+            path = DATA / g / "map.js"
+            data = load_js(path, "map")
+            patch_map(g, data)
+            data["meta"]["totalMarkers"] = len(data["markers"])
+            write_js(path, g, "map", data)
+            print(f"{g}: patched, {len(data['markers'])} markers")
+        sys.exit()
     names = sys.argv[1:] or list(steps)
     unknown = [n for n in names if n not in steps]
     if unknown:

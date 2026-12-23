@@ -534,7 +534,7 @@ body[data-view]:not([data-view="map"]) .map-only { display: none; }
 }
 @media (max-width: 1180px) {
   .global-search { width: min(280px, 30vw); }
-  .guide-cols { grid-template-columns: 1fr; }
+  .guide-cols { grid-template-columns: minmax(0, 1fr); }
   .team-slots { grid-template-columns: repeat(3, 1fr); }
 }
 @media (max-width: 820px) {

@@ -12,10 +12,11 @@
     renderList();
   };
 
-  function obtainable(p) {
-    const d = PX.state.data;
-    const k = PX.norm(p.name);
-    return (d.avail[k] && d.avail[k].length) || (d.giftAvail[k] && d.giftAvail[k].length);
+  const obtainable = (p) => PX.sourceCount(p.name) > 0;
+  // nearest evolved form that can be caught or received, for Pokémon you have to breed
+  function obtainableEvolution(p) {
+    const kids = (p.evolutions || []).map((e) => PX.species(e.into)).filter(Boolean);
+    return kids.find(obtainable) || kids.map(obtainableEvolution).find(Boolean) || null;
   }
 
   function renderList() {
@@ -102,6 +103,7 @@
     const k = PX.norm(p.name);
     const av = d.avail[k] || [];
     const gifts = d.giftAvail[k] || [];
+    const dens = d.denAvail[k] || [];
     // group availability by zone
     const byZone = new Map();
     for (const a of av) {
@@ -130,23 +132,30 @@
         .join("") +
       gifts
         .map(
-          (m) => `<a href="#" class="loc-row map-link" data-marker="${esc(m.id)}"><span class="loc-zone">${m.trade ? "⇄" : "⭐"} ${esc(m.map)}</span><span class="loc-method">${esc(m.title)}</span></a>`
+          (m) => `<a href="#" class="loc-row map-link" data-marker="${esc(m.id)}"><span class="loc-zone">${m.trade || m.trades ? "⇄" : "⭐"} ${esc(m.map)}</span><span class="loc-method">${esc(m.title)}</span></a>`
+        )
+        .join("") +
+      dens
+        .map(
+          (m) => `<a href="#" class="loc-row map-link" data-marker="${esc(m.id)}"><span class="loc-zone">🔺 ${esc(m.map)}</span><span class="loc-method">Max Raid Battle</span></a>`
         )
         .join("");
     // evolution sources for unavailable
     let evoNote = "";
-    if (!av.length && !gifts.length) {
+    if (!obtainable(p)) {
       let pr = p.prevo ? PX.species(p.prevo) : null;
       const chain = [];
       while (pr) {
-        const kk = PX.norm(pr.name);
-        if ((d.avail[kk] || []).length || (d.giftAvail[kk] || []).length) {
+        if (obtainable(pr)) {
           chain.push(pr.name);
           break;
         }
         pr = pr.prevo ? PX.species(pr.prevo) : null;
       }
-      evoNote = chain.length
+      const parent = !chain.length && PX.state.game !== "lgpe" ? obtainableEvolution(p) : null; // no breeding in Let's Go
+      evoNote = parent
+        ? `<div class="note">Not found in the wild. Breed <a href="#" class="dex-link" data-species="${esc(parent.name)}">${esc(parent.name)}</a> ${{ sv: "on a picnic", sword: "at a Pokémon Nursery" }[PX.state.game] || "at the Day Care"} to get it as an Egg.</div>`
+        : chain.length
         ? `<div class="note">Not found in the wild — evolve it from <a href="#" class="dex-link" data-species="${esc(chain[0])}">${esc(chain[0])}</a>.</div>`
         : `<div class="note warn">Not obtainable in the wild in this game (trade, event or evolution only).</div>`;
     }

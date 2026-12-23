@@ -139,6 +139,10 @@ def main():
         for e in s["evolutions"]:
             if e["into"] in by and not by[e["into"]]["prevo"]:
                 by[e["into"]]["prevo"] = s["name"]
+    # Moves only trainers use (Zacian's Behemoth Bash) are in no learnset.
+    text = (OUT.parent / "map.js").read_text(encoding="utf-8")
+    for m in json.loads(text[text.index(".map = ") + 7:].rstrip().rstrip(";"))["markers"]:
+        used.update(mv for mon in m.get("party") or [] for mv in mon.get("moves") or [])
     moves = {}
     for i in range(1, len(MOVES)):
         f = BIN / "pml" / "waza" / f"waza{i:04d}.wazabin"

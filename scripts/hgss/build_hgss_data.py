@@ -508,6 +508,14 @@ def build_zone_encounters(meta, map_hdr):
                         mx = resolve_ver_val(lv["max"], ver_full) if isinstance(lv, dict) else lv
                         slots.append((sp_by_id.get(sid) if sid else None, mn, mx))
                     res = aggregate(slots, FISH_SLOT_RATES)
+                    # At night one slot of the Good and Super Rod tables is replaced (encounter_check.c)
+                    ni = {"good_rod": 3, "super_rod": 1}.get(rod)
+                    if ni is not None and e.get("nightFish") and ni < len(slots):
+                        night = sp_by_id.get(sp_by_const.get(resolve_ver_val(e["nightFish"], ver_full), 0))
+                        if night and res is not None and not any(r["species"] == night for r in res):
+                            rate = FISH_SLOT_RATES[ni]
+                            res.append({"species": night, "min": slots[ni][1], "max": slots[ni][2], "rate": rate,
+                                        "rateLabel": f"{rate}% at night"})
                     if res:
                         tbl[rod] = res
 
@@ -516,12 +524,15 @@ def build_zone_encounters(meta, map_hdr):
     if hb:
         nr, ns, common, rare, secret = hb
         hb_agg = {}
-        # Combine common (weight 1) and rare/secret slots clearly
+        # A species can fill several slots of one tree type: add those up, then keep the best tree type.
         def add_hb(slots, tag):
+            tree = {}
             for (sid, mn, mx), r in zip(slots, HEADBUTT_SLOT_RATES):
                 if not sid or sid not in sp_by_id:
                     continue
-                sp = sp_by_id[sid]
+                t = tree.setdefault(sp_by_id[sid], [mn, mx, 0])
+                t[0], t[1], t[2] = min(t[0], mn), max(t[1], mx), t[2] + r
+            for sp, (mn, mx, r) in tree.items():
                 cur = hb_agg.get(sp)
                 if cur:
                     cur["min"] = min(cur["min"], mn)
@@ -1180,7 +1191,19 @@ CURATED_MARKERS = [
      None, 661, 155, "Appears on Saturdays only on the western ledge of Blackthorn City. Gives Soft Sand on your first meeting, and awards the Snooze Ribbon after meeting all 7 siblings."),
     ("MAP_ROUTE_37", "npc", "Sunny of Sunday: Gift Magnet (+ Smile Ribbon)",
      None, 404, 200, "Appears on Sundays only near the Apricorn trees on Route 37. Gives a Magnet on your first meeting, and awards the Smile Ribbon after meeting all 7 siblings."),
+    # Roamers (field_roamer.c; released by scr_seq_0024_D18R0102.s and scr_seq_0776_T06.s)
+    ("MAP_BURNED_TOWER_B1F", "pokemon", "Roaming: Raikou (Lv. 40, roams Johto)",
+     "Raikou", 14, 14, "Flees when you find the three beasts here, then roams Johto. Once you have seen it, the Pokédex shows its current route."),
+    ("MAP_BURNED_TOWER_B1F", "pokemon", "Roaming: Entei (Lv. 40, roams Johto)",
+     "Entei", 16, 14, "Flees when you find the three beasts here, then roams Johto. Once you have seen it, the Pokédex shows its current route."),
+    ("MAP_VERMILION", "pokemon", "Roaming: Latias (Lv. 35, HeartGold only, roams Kanto)",
+     "Latias", 1298, 311, "HeartGold: starts roaming Kanto after you talk to Steven here."),
+    ("MAP_VERMILION", "pokemon", "Roaming: Latios (Lv. 35, SoulSilver only, roams Kanto)",
+     "Latios", 1298, 311, "SoulSilver: starts roaming Kanto after you talk to Steven here."),
 ]
+# Gifts whose title is not a plain item name -> icon file
+GIFT_ICONS = {"Arceus Type Plates / Nugget": "flameplate", "Silver Wing (HG) / Rainbow Wing": "silverwing",
+              "Magnet Train Pass": "pass"}
 
 # Important People / Service NPCs / Tutors / Trades / Special Exchanges in HGSS.
 # Each entry: dict(map, tx, tz, title, sub, details, [trade_id], [trade_extra], [tutor_key], [tutor_moves], [shop], [availableFrom])
@@ -1271,6 +1294,7 @@ HGSS_IMPORTANT_NPCS = [
      "details": "Awards the Effort Ribbon to your lead Pokémon once it has maxed out all 510 EVs."},
     {"map": "MAP_PEWTER_MUSEUM_OF_SCIENCE", "tx": 26, "tz": 9, "sub": "Service NPC",
      "title": "Fossil Reviver (Pewter Museum)",
+     "gives": ["Omanyte", "Kabuto", "Aerodactyl", "Lileep", "Anorith", "Cranidos", "Shieldon"],
      "details": "Revives Fossils (found via Rock Smash in Ruins of Alph & Cliff Cave) into Lv. 20 Pokémon: Helix (Omanyte), Dome (Kabuto), Old Amber (Aerodactyl), Root (Lileep), Claw (Anorith), Skull (Cranidos), Armor (Shieldon)."},
     {"map": "MAP_BATTLE_TOWER", "tx": 2, "tz": 14, "sub": "Service NPC",
      "title": "IV Stat Judge",
@@ -1340,7 +1364,7 @@ HGSS_IMPORTANT_NPCS = [
      "title": "Bill's Grandpa (Evolution Stone Gifts)",
      "details": "Show him the Pokémon he describes in order to earn 5 rare stones: Lickitung → Everstone; Oddish → Leaf Stone; Staryu (SS) / Marill (HG) → Water Stone; Growlithe (HG) / Vulpix (SS) → Fire Stone; Pichu → Thunderstone."},
     {"map": "MAP_ROUTE_35_NATIONAL_PARK_POKEATHALON_GATEHOUSE", "tx": 21, "tz": 4, "sub": "Service NPC",
-     "title": "Bug-Catching Contest (Tue / Thu / Sat)",
+     "title": "Bug-Catching Contest (Tue / Thu / Sat)", "gives": ["Scyther", "Pinsir"],
      "details": "Enter every Tuesday, Thursday & Saturday to catch rare Bug Pokémon (Scyther, Pinsir; Nincada, Combee, Kricketot, Wurmple, etc. post-National Dex). 1st prize: Sun Stone (or any Evolution Stone post-National Dex)!"},
     {"map": "MAP_SAFFRON_SILPH_CO_ROTOM_ROOM", "tx": 8, "tz": 6, "sub": "Service NPC",
      "title": "Rotom's Secret Appliance Room",
@@ -2374,6 +2398,8 @@ def main():
                 mk["sprite"] = spr
         if species:
             mk["species"] = species
+            if title.startswith("Roaming: Lati"):
+                mk["availableFrom"] = "hp04"
             if "postgame after Red" in title:
                 mk["availableFrom"] = "hp14"
             elif "Embedded Tower" in title:
@@ -2391,6 +2417,7 @@ def main():
             gift_raw = title.split(": Gift ", 1)[1] if ": Gift " in title else title[len("Gift: "):]
             gift_item = re.sub(r"\s*\([^)]*\)\s*$", "", gift_raw).strip()
             gift_slug = slug(gift_item)
+            gift_slug = GIFT_ICONS.get(gift_item, gift_slug)
             if gift_slug and (ROOT / "assets" / "sprites" / "items" / f"{gift_slug}.png").exists():
                 mk["icon"] = f"assets/sprites/items/{gift_slug}.png"
         elif cat == "npc" and title == "Move Tutor: Headbutt":
@@ -2516,6 +2543,8 @@ def main():
         }
         if spec.get("sub"):
             mk["sub"] = spec["sub"]
+        if spec.get("gives"):
+            mk["gives"] = spec["gives"]
         if spec.get("availableFrom"):
             mk["availableFrom"] = spec["availableFrom"]
         if near_obj:

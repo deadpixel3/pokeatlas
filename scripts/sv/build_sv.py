@@ -53,6 +53,14 @@ def sync(kind, keep, trim=False):
             p.unlink()
 
 
+FORM_PREVO = {
+    "Alolan Ninetales": "Alolan Vulpix",
+    "Alolan Golem": "Alolan Graveler",
+    "Overqwil": "Hisuian Qwilfish",
+    "Basculegion": "Basculin (White-Striped Form)",
+}
+
+
 def main():
     m = json.loads((SRC / "map.json").read_text(encoding="utf-8"))
     dex = json.loads((SRC / "dex.json").read_text(encoding="utf-8"))
@@ -62,6 +70,10 @@ def main():
     for s in dex["species"]:
         nos = {r: n[0] if isinstance(n, list) else n for r, n in s.get("dexNo", {}).items()}
         s["dexNo"] = {r: n for r, n in nos.items() if n}
+
+    # Regional and special forms that evolve from their own form, not from the standard one.
+    for s in dex["species"]:
+        s["prevo"] = FORM_PREVO.get(s["name"], s.get("prevo"))
 
     species = {s["name"] for s in dex["species"]}
     used = {mon["species"] for k in m["markers"] for mon in k.get("party", [])}

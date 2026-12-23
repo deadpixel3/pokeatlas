@@ -34,7 +34,7 @@ window.GAME_DATA["lgpe"].guide = {
       "id": "lg02",
       "title": "Route 2, Viridian Forest & Pewter Gym (Brock)",
       "summary": "Navigate Viridian Forest, catch a Grass or Water counter for Pewter Gym's entry check, and defeat Brock for the Boulder Badge.",
-      "areas": ["road002_1", "forest001", "road002_2", "town003", "t003gym01"],
+      "areas": ["road002_1", "forest001", "road002_2", "town003", "t003gym01", "t003r0101", "t003r0102"],
       "levelCap": 12,
       "steps": [
         "Walk north from Viridian City through **Route 2 (South)** and enter **Viridian Forest**. Catch **Oddish** (LGP) or **Bellsprout** (LGE) here — Pewter Gym requires you to show a Grass- or Water-type Pokémon to enter!",
@@ -78,7 +78,7 @@ window.GAME_DATA["lgpe"].guide = {
       "recommended": [
         {"species": "Nidoking", "why": "Evolve Nidorino with a Mt. Moon Moon Stone right away for massive early stats and movepool."},
         {"species": "Clefable", "why": "Pure Fairy-type tank with Moonblast, Calm Mind, and Psychic/Ice/Fire TM coverage."},
-        {"species": "Gyarados", "why": "Buy the ₽500 Magikarp before Mt. Moon; evolves at Lv. 20 and gets Mega Gyarados later."}
+        {"species": "Magikarp", "why": "Buy it for ₽500 before Mt. Moon; evolves into Gyarados at Lv. 20 and gets Mega Gyarados later."}
       ],
       "unlocks": ["Helix/Dome Fossil"]
     },
@@ -114,7 +114,7 @@ window.GAME_DATA["lgpe"].guide = {
       "id": "lg05",
       "title": "Routes 5–6, Vermilion City, S.S. Anne & Lt. Surge",
       "summary": "Pass through the Underground Path to Vermilion City, board the S.S. Anne for Chop Down, and defeat Lt. Surge for the Thunder Badge.",
-      "areas": ["road005", "underground02", "road006", "town006", "t006r0301", "t006r0302", "t006r0303", "t006r0304", "t006r0305", "t006r0306", "t006r0307", "t006gym01", "road011_1", "r011d0101"],
+      "areas": ["road005", "underground02", "road006", "town006", "t006r0301", "t006r0302", "t006r0303", "t006r0304", "t006r0305", "t006r0306", "t006r0307", "t006gym01", "road011_1", "r011d0101", "road011_2", "r011d0102", "r011d0103", "t006r0308", "t006r0309", "t006r0310", "t006r0311", "t006r0312", "t006r0313", "t006r0314", "t006r0315", "t006r0316", "t006r0317", "t006r0318", "t006r0319", "t006r0320", "t006r0321", "t006r0322", "t006r0323", "t006r0324", "t006r0325", "t006r0326"],
       "levelCap": 26,
       "steps": [
         "Exit Cerulean City through the robbed house, defeat the Rocket Grunt for **TM10 Dig**, and take the **Underground Path (Routes 5–6)** south to **Vermilion City**.",
@@ -159,8 +159,7 @@ window.GAME_DATA["lgpe"].guide = {
       ],
       "recommended": [
         {"species": "Machop", "why": "Rock Tunnel Fighting-type that evolves into Machamp at Lv. 42 with your Modified Evolutions mod."},
-        {"species": "Rhyhorn", "why": "Rock Tunnel Ground/Rock powerhouse with Rock Slide & Earthquake."},
-        {"species": "Gastly", "why": "Pokémon Tower Ghost/Poison sweeper; evolves into Gengar at Lv. 42 with your mod!"}
+        {"species": "Rhyhorn", "why": "Rock Tunnel Ground/Rock powerhouse with Rock Slide & Earthquake."}
       ],
       "unlocks": ["Light Up"]
     },
@@ -168,7 +167,7 @@ window.GAME_DATA["lgpe"].guide = {
       "id": "lg07",
       "title": "Celadon City, Rocket Hideout & Erika",
       "summary": "Reach Celadon City via Route 8's Underground Path, stock up on Evolution Stones (including Ice Stone!), raid Team Rocket's Hideout for the Silph Scope, and defeat Erika.",
-      "areas": ["road008", "underground01", "road007", "town007", "t007r0101", "t007r0102", "t007r0103", "t007r0104", "t007r0105", "t007gym01"],
+      "areas": ["road008", "underground01", "road007", "town007", "t007r0601", "t007r0801", "t007r0802", "t007r0803", "t007r0804", "t007gym01"],
       "levelCap": 35,
       "steps": [
         "Walk west through **Route 8** and take the **Underground Path (Routes 7–8)** into **Route 7** and **Celadon City**.",
@@ -182,9 +181,9 @@ window.GAME_DATA["lgpe"].guide = {
         "Don't miss **TM18 U-turn**, **TM30 Bulk Up**, **TM43 Shadow Ball**, and **TM48 Hyper Beam** at Celadon Dept. Store 2F."
       ],
       "bosses": [
-        {"name": "Team Rocket Jessie & James (Hideout)", "map": "t007r0105"},
-        {"name": "Team Rocket Admin Archer (Hideout)", "map": "t007r0105"},
-        {"name": "Team Rocket Boss Giovanni (Hideout)", "map": "t007r0105"},
+        {"name": "Team Rocket Jessie & James (Hideout)", "map": "t007r0804"},
+        {"name": "Team Rocket Admin Archer (Hideout)", "map": "t007r0804"},
+        {"name": "Team Rocket Boss Giovanni (Hideout)", "map": "t007r0804"},
         {"name": "Gym Leader Erika", "map": "t007gym01"}
       ],
       "recommended": [
@@ -222,8 +221,8 @@ window.GAME_DATA["lgpe"].guide = {
       ],
       "recommended": [
         {"species": "Lapras", "why": "Free Lv. 34 Water/Ice tank in Silph Co. 7F — destroys Lance's Dragon/Flying squad later."},
-        {"species": "Gengar", "why": "Evolve Haunter at Lv. 42 (Modified Evolutions mod) for blistering speed and Shadow Ball."},
-        {"species": "Alakazam", "why": "Evolve Kadabra at Lv. 42 (Modified Evolutions mod) — sweeps Koga and Bruno cleanly."}
+        {"species": "Haunter", "why": "Catch Gastly or Haunter in Pokémon Tower; evolves into Gengar at Lv. 42 (Modified Evolutions mod) for blistering speed and Shadow Ball."},
+        {"species": "Kadabra", "why": "Evolves into Alakazam at Lv. 42 (Modified Evolutions mod) and sweeps Koga and Bruno cleanly."}
       ],
       "unlocks": ["Poké Flute", "Master Ball", "Hitmonlee/Hitmonchan", "Lapras"]
     },
@@ -258,7 +257,7 @@ window.GAME_DATA["lgpe"].guide = {
       "id": "lg10",
       "title": "Seafoam Islands, Cinnabar Island, Blaine & Viridian Gym",
       "summary": "Surf south to Seafoam Islands (Articuno) and Cinnabar Island, explore Pokémon Mansion for the Secret Key, defeat Blaine and Giovanni, and unlock Mega Evolution.",
-      "areas": ["road019", "road020", "r020d0101", "r020d0102", "r020d0103", "r020d0104_1", "r020d0104_2", "r020d0105_1", "r020d0105_2", "road020_2", "town009", "t009r0201", "t009r0202", "t009r0203", "t009r0204", "t009gym01", "road021", "t002gym01"],
+      "areas": ["road019", "road020", "r020d0101", "r020d0102", "r020d0103", "r020d0104_1", "r020d0104_2", "r020d0105_1", "r020d0105_2", "road020_2", "town009", "t009r0201", "t009r0202", "t009r0203", "t009r0204", "t009gym01", "road021", "t002gym01", "r010r0101"],
       "levelCap": 50,
       "steps": [
         "Use **Sea Skim** south from Fuchsia City across **Routes 19 & 20** (or surf directly south from Pallet Town via **Route 21**!) to reach **Seafoam Islands** and **Cinnabar Island**.",
