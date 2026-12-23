@@ -3,23 +3,23 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>PokéAtlas · FireRed, LeafGreen, Emerald, HeartGold/SoulSilver & Let's Go Maps</title>
-  <meta name="description" content="Interactive maps, walkthroughs, Pokédex, team builder and type chart for Pokémon FireRed, LeafGreen, Emerald, HeartGold, SoulSilver, and Let's Go Pikachu/Eevee." />
+  <title>PokéAtlas · FireRed, LeafGreen, Emerald, HeartGold/SoulSilver, Let's Go & Sword Maps</title>
+  <meta name="description" content="Interactive maps, walkthroughs, Pokédex, team builder and type chart for Pokémon FireRed, LeafGreen, Emerald, HeartGold, SoulSilver, Let's Go Pikachu/Eevee, and Sword." />
   <link rel="icon" href="assets/sprites/items/pokeball.png?v=42" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" crossorigin="" onerror="this.onerror=null;this.href='https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'" />
-  <link rel="stylesheet" href="styles.css?v=47" />
+  <link rel="stylesheet" href="styles.css?v=50" />
   <link rel="preload" as="script" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js" crossorigin="" />
   <script>
     (function () {
       var h = (location.hash || "").replace(/^#\/?/, "").split("?")[0].split("/");
       var g = h[0];
-      if (!/^(frlg|emerald|hgss|lgpe)$/.test(g)) {
+      if (!/^(frlg|emerald|hgss|lgpe|sword)$/.test(g)) {
         try { g = localStorage.getItem("pokeatlas_last_game") || "frlg"; } catch (_) { g = "frlg"; }
-        if (!/^(frlg|emerald|hgss|lgpe)$/.test(g)) g = "frlg";
+        if (!/^(frlg|emerald|hgss|lgpe|sword)$/.test(g)) g = "frlg";
       }
       var v = h[1] || "map";
       var files = v === "guide" || v === "team" ? ["map", "dex", "guide"] : ["map", "dex"];
-      var dv = g === "frlg" ? "37" : g === "lgpe" ? "51" : "39";
+      var dv = g === "frlg" ? "37" : g === "lgpe" ? "51" : g === "sword" ? "1" : "39";
       for (var i = 0; i < files.length; i++) {
         var l = document.createElement("link");
         l.rel = "preload";
@@ -46,26 +46,29 @@
       </a>
 
       <div class="game-switch" role="tablist" aria-label="Game">
-        <button class="game-btn" data-game="frlg" role="tab">
+        <button class="game-btn" data-game="frlg" role="tab" title="FireRed &amp; LeafGreen" aria-label="FireRed &amp; LeafGreen">
           <img src="assets/sprites/pokemon/icons/6.png" alt="" /><span><b>FRLG</b><small>Kanto</small></span>
         </button>
-        <button class="game-btn" data-game="emerald" role="tab">
+        <button class="game-btn" data-game="emerald" role="tab" title="Emerald" aria-label="Emerald">
           <img src="assets/sprites/pokemon/icons/384.png" alt="" /><span><b>Emerald</b><small>Hoenn</small></span>
         </button>
-        <button class="game-btn" data-game="hgss" role="tab">
+        <button class="game-btn" data-game="hgss" role="tab" title="HeartGold &amp; SoulSilver" aria-label="HeartGold &amp; SoulSilver">
           <img src="assets/sprites/pokemon/icons/250.png" alt="" /><span><b>HGSS</b><small>Johto</small></span>
         </button>
-        <button class="game-btn" data-game="lgpe" role="tab">
+        <button class="game-btn" data-game="lgpe" role="tab" title="Let's Go, Pikachu! &amp; Eevee!" aria-label="Let's Go, Pikachu! &amp; Eevee!">
           <img src="assets/sprites/pokemon/icons/25.png" alt="" /><span><b>LGPE</b><small>Kanto</small></span>
+        </button>
+        <button class="game-btn" data-game="sword" role="tab" title="Sword" aria-label="Sword">
+          <img src="assets/sprites/sword/pokemon/888_0.webp" alt="" /><span><b>Sword</b><small>Galar</small></span>
         </button>
       </div>
 
       <nav class="view-tabs" aria-label="Sections">
-        <a data-view="map" href="#">🗺️<span>Map</span></a>
-        <a data-view="guide" href="#">📜<span>Walkthrough</span></a>
-        <a data-view="dex" href="#">📕<span>Pokédex</span></a>
-        <a data-view="team" href="#">🛡️<span>Team</span></a>
-        <a data-view="types" href="#">⚡<span>Types</span></a>
+        <a data-view="map" href="#" title="Map" aria-label="Map">🗺️<span>Map</span></a>
+        <a data-view="guide" href="#" title="Walkthrough" aria-label="Walkthrough">📜<span>Walkthrough</span></a>
+        <a data-view="dex" href="#" title="Pokédex" aria-label="Pokédex">📕<span>Pokédex</span></a>
+        <a data-view="team" href="#" title="Team" aria-label="Team">🛡️<span>Team</span></a>
+        <a data-view="types" href="#" title="Types" aria-label="Types">⚡<span>Types</span></a>
       </nav>
 
       <div class="global-search">
@@ -209,12 +212,12 @@
     }, 12000);
   </script>
 
-  <script src="js/util.js?v=51"></script>
-  <script src="js/mapview.js?v=47"></script>
-  <script src="js/dexview.js?v=47"></script>
-  <script src="js/teamview.js?v=47"></script>
+  <script src="js/util.js?v=54"></script>
+  <script src="js/mapview.js?v=50"></script>
+  <script src="js/dexview.js?v=48"></script>
+  <script src="js/teamview.js?v=48"></script>
   <script src="js/typesview.js?v=47"></script>
-  <script src="js/guideview.js?v=47"></script>
-  <script src="js/app.js?v=47"></script>
+  <script src="js/guideview.js?v=48"></script>
+  <script src="js/app.js?v=48"></script>
 </body>
 </html>

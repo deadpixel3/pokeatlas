@@ -1,6 +1,6 @@
-# PokéAtlas: FireRed, LeafGreen, Emerald, HeartGold/SoulSilver & Let's Go Pikachu/Eevee
+# PokéAtlas: FireRed, LeafGreen, Emerald, HeartGold/SoulSilver, Let's Go Pikachu/Eevee & Sword
 
-One site for playing Pokémon Kanto, Hoenn & Johto games: an interactive map, a walkthrough, a Pokédex, a team builder and a type chart, with a switch between **Pokémon FireRed & LeafGreen** (Kanto + Sevii Islands), **Pokémon Emerald** (Hoenn), **Pokémon HeartGold & SoulSilver** (Johto + Kanto), and **Pokémon: Let's Go, Pikachu! & Eevee!** (3D-rendered Switch Kanto + Dungeons & Gyms).
+One site for playing Pokémon Kanto, Johto, Hoenn & Galar games: an interactive map, a walkthrough, a Pokédex, a team builder and a type chart, with a switch between **Pokémon FireRed & LeafGreen** (Kanto + Sevii Islands), **Pokémon Emerald** (Hoenn), **Pokémon HeartGold & SoulSilver** (Johto + Kanto), **Pokémon: Let's Go, Pikachu! & Eevee!** (3D-rendered Switch Kanto + Dungeons & Gyms), and **Pokémon Sword** (Galar, the Isle of Armor and the Crown Tundra).
 
 Live: https://deadpixel3.github.io/pokeatlas/
 
@@ -9,6 +9,7 @@ Live: https://deadpixel3.github.io/pokeatlas/
 **Map**
 - Pixel-accurate maps rendered from the games' own tilesets, with every overworld NPC, trainer and item sprite drawn in.
 - Kanto, Sevii and all FireRed/LeafGreen dungeons. All of Hoenn with every building, cave and island, plus an underwater layer.
+- All of Galar rendered from Sword's own 3D fields: towns and routes, the Wild Area, both Expansion Pass areas, caves and Gyms. Every Max Raid den lists its raids, and wild encounters show the weather they need.
 - Every interior and dungeon sits right next to the door you enter it from, with a dashed connector line back to the entrance (`scripts/layout_insets.py` for FRLG, the placement step in `build_emerald_data.py` for Emerald).
 - Large maps are served as WebP tile pyramids, so they stay fast on phones and iPads. Pinch-zoom and touch work, and you can long-press a marker to mark it found.
 - Markers cover items, TMs/HMs, hidden items, trainers, Gym Leaders and bosses, gift and static Pokémon, shops (with full inventories), tutors and entrances.
@@ -32,7 +33,7 @@ Live: https://deadpixel3.github.io/pokeatlas/
 - Boss matchups with counters.
 
 **Type chart**
-- Gen 3 chart read from each game, plus a dual-type calculator.
+- Chart for each game's generation, plus a dual-type calculator.
 
 Everything is static and works offline. Open `index.html` directly, or serve the folder.
 
@@ -74,12 +75,22 @@ Let's Go, Pikachu! & Eevee! is rendered directly from the Switch `.gfbmdl` 3D mo
 .venv/bin/python scripts/lgpe/build_lgpe_data.py
 ```
 
+Sword is rendered from the Switch 3D field models and read from the game's own data tables (base game, update and Expansion Pass), unpacked into `.repo/sword/romfs`. Run these in order:
+```bash
+.venv/bin/python scripts/sword/render_maps.py       # each field, drawn from above
+.venv/bin/python scripts/sword/compose.py           # the five map pictures
+.venv/bin/python scripts/sword/build_dex.py         # Pokédex, icons
+.venv/bin/python scripts/sword/build_sword_data.py  # markers, encounters, dens
+.venv/bin/python scripts/finalize_data.py sword     # map tiles, always after build_sword_data.py
+.venv/bin/python scripts/sword/build_guide.py       # walkthrough, checked against the map
+```
+
 Then wrap the data and cut the map tiles:
 ```bash
 .venv/bin/python scripts/finalize_data.py
 ```
 
-The walkthroughs are hand-written in `assets/data/<game>/guide.js`.
+The walkthroughs are hand-written in `assets/data/<game>/guide.js` (for Sword, in `scripts/sword/build_guide.py`).
 
 After changing JS or CSS, bump the `?v=` number in `index.html` so browsers fetch the new files.
 

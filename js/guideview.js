@@ -88,7 +88,7 @@
           for (const s of slots) {
             const k = PX.norm(s.species);
             const c = catches.get(k) || { species: s.species, where: new Set(), min: s.min, max: s.max, vers: new Set(), rate: 0 };
-            c.where.add(zone.name + " · " + (PX.ENC_LABELS[method] || method).replace(/^\S+\s/, ""));
+            c.where.add(zone.name + " · " + PX.encLabel(method).replace(/^\S+\s/, ""));
             c.min = Math.min(c.min, s.min);
             c.max = Math.max(c.max, s.max);
             c.vers.add(ver);
@@ -167,7 +167,7 @@
               .join("")}</div></div>` : ""}
             ${gifts.length ? `<div class="card"><h3>⭐ Gifts & static encounters</h3>${gifts.map((m) => `<a href="#" class="list-row map-link" data-marker="${esc(m.id)}">${PX.pokeIcon(m.species || PX.speciesFromTitle(m.title))}<span class="lr-title">${esc(m.title)}${PX.weakOf(m.species || PX.speciesFromTitle(m.title), { tag: "span" })}</span><span class="lr-sub">${esc(m.map)}</span></a>`).join("")}</div>` : ""}
             ${items.length ? `<div class="card"><h3>🎒 Items <small class="muted">${items.filter((m) => PX.isFound(m.id)).length}/${items.length}</small></h3>${items.map(itemRow).join("")}</div>` : ""}
-            ${shops.length ? `<div class="card"><h3>🛒 Shops</h3>${shops.map((m) => `<details class="shop-det"><summary>${esc(m.title)} · ${esc(m.map)}</summary><div class="shop-list">${m.shop.map((s) => `<div class="shop-row">${PX.img(s.icon || PX.itemIconUrl(s.name), "item-icon")}<span>${PX.shopName(s.name)}</span><span class="price">₽${s.price}</span></div>`).join("")}</div></details>`).join("")}</div>` : ""}
+            ${shops.length ? `<div class="card"><h3>🛒 Shops</h3>${shops.map((m) => `<details class="shop-det"><summary>${esc(m.title)} · ${esc(m.map)}</summary><div class="shop-list">${m.shop.map((s) => `<div class="shop-row">${PX.img(s.icon || PX.itemIconUrl(s.name), "item-icon")}<span>${PX.shopName(s.name)}</span><span class="price">${s.priceText ? esc(s.priceText) : `₽${s.price}`}</span></div>`).join("")}</div></details>`).join("")}</div>` : ""}
             ${trainers.length ? `<div class="card"><h3>⚔️ Trainers <small class="muted">${trainers.length}</small></h3>${trainers
               .map((m) => `<details class="trainer-det"><summary><input type="checkbox" class="found-chk" data-id="${esc(m.id)}" ${PX.isFound(m.id) ? "checked" : ""}/> ${esc(m.title)} <span class="mon-mini">${(m.party || []).map((x) => PX.pokeIcon(x.species, "poke-icon sm")).join("")}</span></summary>${PX.partyHtml(m.party)}<a href="#" class="map-link small" data-marker="${esc(m.id)}">Show on map →</a></details>`)
               .join("")}</div>` : ""}

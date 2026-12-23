@@ -235,7 +235,7 @@
       }
     // Markers
     for (const m of d.map.markers) {
-      if (m.category === "location") continue;
+      if (m.category === "location" && !PX.GAMES[PX.state.game].openWorld) continue; // plain doorways; open-world games list fly points and stakes here
       const trExtra = m.trades
         ? m.trades.map((t) => `${t.give} ${t.receive} ${t.nickname || ""} ${t.item || ""}`).join(" ")
         : m.trade

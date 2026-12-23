@@ -8,3 +8,5 @@ __pycache__/
 *.zip
 scripts/hgss/libraster.dylib
 assets/maps/lgpe/*.png
+scripts/sword/libraster.dylib
+assets/maps/sword/*.png

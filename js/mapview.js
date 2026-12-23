@@ -60,6 +60,15 @@
           tile.decoding = "async";
           return tile;
         },
+        // Smooth-scaled tiles show hairline gaps at fractional zooms: let them overlap by a pixel.
+        _initTile(tile) {
+          L.TileLayer.prototype._initTile.call(this, tile);
+          if (!this.options.overlap) return;
+          const s = this.getTileSize();
+          tile.style.width = `${s.x + 1}px`;
+          tile.style.height = `${s.y + 1}px`;
+          tile.style.mixBlendMode = "normal";
+        },
       });
     }
     MV.canvasRenderer = L.canvas({ padding: 0.5, tolerance: TOUCH ? 18 : 10 });
@@ -365,11 +374,17 @@
     container.addEventListener("touchcancel", reset, { passive: true });
   }
 
+  // Below this zoom, markers are drawn as canvas dots. A layer with thousands of markers sets its own.
+  function farZoom() {
+    return (MV.layerId && MV.layer().farZoom) ?? -2.6;
+  }
+
   function updateZoomClass() {
     const z = MV.map.getZoom();
     const el = $("leaflet-map");
-    el.classList.toggle("z-far", z < -2.6);
-    el.classList.toggle("z-mid", z >= -2.6 && z < -1.2);
+    const farZ = farZoom();
+    el.classList.toggle("z-far", z < farZ);
+    el.classList.toggle("z-mid", z >= farZ && z < -1.2);
     el.classList.toggle("z-near", z >= -1.2);
     const scale = TOUCH
       ? z < -2.6
@@ -537,7 +552,7 @@
         if (!all.length) return "";
         const f = all.filter((m) => found.has(m.id)).length;
         return `<button class="cat-btn ${hidden.has(k) ? "off" : ""}" data-cat="${k}" style="--cc:${c.color}">
-          <span class="cat-icon">${c.icon}</span><span class="cat-name">${c.label}</span>
+          <span class="cat-icon">${c.icon}</span><span class="cat-name">${esc(PX.catLabel(k))}</span>
           <span class="cat-count">${c.count ? `${f}/${all.length}` : all.length}</span></button>`;
       })
       .join("");
@@ -582,6 +597,8 @@
   MV.loadLayer = (id, fit) => {
     const L_ = MV.layer(id);
     MV.layerId = L_.id;
+    if (MV._defMaxZoom == null) MV._defMaxZoom = MV.map.getMaxZoom();
+    MV.map.setMaxZoom(L_.maxZoom ?? MV._defMaxZoom);
     $("layer-select").value = L_.id;
     if (MV.baseLayer) MV.map.removeLayer(MV.baseLayer);
     const bounds = L.latLngBounds(ll(0, 0), ll(L_.width, L_.height));
@@ -601,11 +618,13 @@
         updateWhenZooming: false,
         updateInterval: TOUCH ? 280 : 150,
         className: "pixel-tiles",
+        overlap: /^(sv|sword)$/.test(PX.state.game),
       });
     } else {
       const imgUrl = dv ? `${L_.image}?v=${dv}` : L_.image;
       MV.baseLayer = L.imageOverlay(imgUrl, bounds, { className: "pixel-tiles" });
     }
+    $("leaflet-map").style.background = L_.bg || "";
     MV.baseLayer.addTo(MV.map);
     MV.map.setMaxBounds(bounds.pad(0.35));
     MV.updateMinZoom();
@@ -654,11 +673,11 @@
   };
 
   // ---------------- Zones / labels ----------------
+  // A zone is its rectangle, or its outline when it has one (even-odd over all rings).
+  const inZone = PX.inZone;
+
   function hitZone(x, y) {
-    for (let i = MV.activeZones.length - 1; i >= 0; i--) {
-      const z = MV.activeZones[i];
-      if (x >= z.x && x <= z.x + z.w && y >= z.y && y <= z.y + z.h) return z;
-    }
+    for (let i = MV.activeZones.length - 1; i >= 0; i--) if (inZone(MV.activeZones[i], x, y)) return MV.activeZones[i];
     return null;
   }
 
@@ -680,14 +699,15 @@
     clearZoneHover();
     if (!z) return;
     MV.hoveredZoneId = id;
-    MV.hoverZoneRect = L.rectangle([ll(z.x, z.y), ll(z.x + z.w, z.y + z.h)], {
+    const shape = z.poly ? L.polygon(z.poly.map((r) => [r.map(([px, py]) => ll(px, py))]), { smoothFactor: 1 }) : L.rectangle([ll(z.x, z.y), ll(z.x + z.w, z.y + z.h)]);
+    MV.hoverZoneRect = shape.setStyle({
       color: "rgba(56, 189, 248, 0.7)",
       fillColor: "rgba(56, 189, 248, 0.1)",
       fillOpacity: 1,
       weight: 1,
-      interactive: false,
-      renderer: MV.canvasRenderer,
-    }).addTo(MV.zoneLayer);
+    });
+    Object.assign(shape.options, { interactive: false, renderer: MV.canvasRenderer });
+    shape.addTo(MV.zoneLayer);
     $("hud-zone-name").textContent = z.name;
     $("hud-zone-pill").classList.remove("hidden");
     $("leaflet-map").classList.add("zone-hover");
@@ -732,8 +752,13 @@
     MV.activeLabels = [];
     if (!PX.state.showLabels) return;
     const L_ = MV.layer();
+    // Layers with the game's own place names use those, not one label per encounter area.
+    for (const p of L_.places || []) {
+      const html = `<div class="zone-label ${p.small ? "sub" : "main"}">${esc(p.name)}</div>`;
+      MV.activeLabels.push({ x: p.x, y: p.y, pos: ll(p.x, p.y), isSub: !!p.small, town: p.town, html, under: true });
+    }
     const seen = new Set();
-    for (const z of L_.zones || []) {
+    for (const z of (L_.places ? [] : L_.zones) || []) {
       // overworld: label route/city once; interiors: label each map at its top-left
       const name = z.name;
       const tl = L_.labels || z.inset;
@@ -758,7 +783,25 @@
     "Poké Mart": "🛒",
     "Shop": "🛒",
     "Pokémon Center": "🏥",
+    "Fly point": "🚕",
+    "Ominous Stake": "📌",
   };
+
+  // Raid tables: [species, lowest star, highest star, best odds in %, 1 if Gigantamax]
+  function denHtml(den) {
+    const row = ([sp, lo, hi, odds, gm]) => `<a href="#" class="enc-row dex-link" data-species="${esc(sp)}">
+      ${PX.pokeIcon(sp)}
+      <span class="enc-name"><span class="enc-title"><span class="enc-sp">${esc(sp)}</span><span class="enc-types">${PX.typeBadges(sp)}</span>${gm ? `<span class="enc-tag">Gigantamax</span>` : ""}</span>${PX.weakOf(sp, { tag: "span" })}</span>
+      <span class="enc-meta"><span class="enc-rate">${lo === hi ? lo : `${lo}–${hi}`}★</span><span class="enc-sub"><span class="enc-lv">up to ${odds}%</span></span></span></a>`;
+    return ["Common raids (red beam)", "Rare raids (purple beam)"]
+      .map((t, i) => {
+        const rows = den[i] == null ? null : PX.state.data.map.dens[den[i]];
+        if (!rows) return "";
+        const list = [...rows].sort((a, b) => a[1] - b[1] || a[2] - b[2]);
+        return `<div class="enc-group"><div class="enc-group-title">${t}</div><div class="enc-list">${list.map(row).join("")}</div></div>`;
+      })
+      .join("");
+  }
 
   function markerVisual(m) {
     const c = PX.CATEGORIES[m.category] || { color: "#64748b", icon: "•" };
@@ -823,10 +866,12 @@
   function circleStyle(m, selected) {
     const c = PX.CATEGORIES[m.category] || { color: "#64748b" };
     const found = PX.isFound(m.id);
+    // Layers with thousands of markers get small dots in the overview, or they would cover the map.
+    const dense = MV.layer().farZoom != null && MV.map.getZoom() < -2.6;
     return {
-      radius: selected ? (TOUCH ? 8.5 : 7.5) : TOUCH ? 6 : 5,
+      radius: selected ? (TOUCH ? 8.5 : 7.5) : dense ? 2.2 : TOUCH ? 6 : 5,
       color: selected ? "#ffffff" : "#000000",
-      weight: selected ? 2.5 : 1.5,
+      weight: selected ? 2.5 : dense ? 0.5 : 1.5,
       fillColor: found ? "#64748b" : c.color,
       fillOpacity: found ? 0.55 : 0.95,
     };
@@ -835,7 +880,7 @@
   function bindMarkerEvents(lm, m) {
     if (!TOUCH)
       lm.bindTooltip(
-        `<b>${esc(m.title)}</b><br><span>${esc((PX.CATEGORIES[m.category] || {}).label || "")} · ${esc(m.map || "")}</span>`,
+        `<b>${esc(m.title)}</b><br><span>${esc(PX.catLabel(m.category))} · ${esc(m.map || "")}</span>`,
         { direction: "top", offset: [0, lm._isCanvas ? -6 : -14], className: "mk-tip", opacity: 1 }
       );
     lm.on("click", (e) => {
@@ -902,14 +947,16 @@
     if (!el || !el.clientWidth || !el.clientHeight || !MV.layerId) return;
     const b = MV.map.getBounds();
     const z = MV.map.getZoom();
-    const far = z < -2.6;
+    const far = z < farZoom();
     const hideSub = z < -1.2;
     const addRect = boundsRect(b, TOUCH ? 0.3 : 0.45);
     const keepRect = boundsRect(b, TOUCH ? 0.55 : 0.75);
     MV.safeBounds = boundsRect(b, TOUCH ? 0.15 : 0.25);
 
     // 1. Markers (far zoom renders non-gym dots on single canvas; mid/near culls DOM markers to viewport)
-    const mode = far ? "far" : "near";
+    // Entrance pills would cover a layer of small, separate areas, so it can hide them until you zoom in.
+    const pills = z >= (MV.layer().pillZoom ?? -Infinity);
+    const mode = (!far ? "near" : MV.layer().farZoom != null && z < -2.6 ? "dense" : "far") + (pills ? "" : " nopills");
     let needHighlight = false;
     if (force || MV.mountedZoomMode !== mode) {
       MV.markerLayer.clearLayers();
@@ -929,7 +976,7 @@
       }
     }
     for (const m of MV.activeMarkers) {
-      const keepPortalFar = isPortalMarker(m) && !isExitPortal(m);
+      const keepPortalFar = pills && isPortalMarker(m) && !isExitPortal(m);
       if (far && m.category === "location" && !keepPortalFar) continue;
       if (MV.leafletMarkers[m.id]) continue;
       if (m.id !== MV.selectedId && !inRect(m.x, m.y, addRect)) continue;
@@ -943,7 +990,7 @@
     // 2. Labels (cull to padded viewport and skip hidden sub-labels when zoomed out)
     for (const [idx, lm] of MV.mountedLabels) {
       const lb = MV.activeLabels[idx];
-      if (!lb || (hideSub && lb.isSub) || !inRect(lb.x, lb.y, keepRect)) {
+      if (!lb || (hideSub && lb.isSub) || (z < -2.6 && lb.town) || !inRect(lb.x, lb.y, keepRect)) {
         MV.labelLayer.removeLayer(lm);
         MV.mountedLabels.delete(idx);
       }
@@ -951,10 +998,11 @@
     for (let i = 0; i < MV.activeLabels.length; i++) {
       const lb = MV.activeLabels[i];
       if (hideSub && lb.isSub) continue;
+      if (z < -2.6 && lb.town) continue;
       if (MV.mountedLabels.has(i)) continue;
       if (!inRect(lb.x, lb.y, addRect)) continue;
       const icon = L.divIcon({ className: "zone-label-wrap", html: lb.html, iconSize: null });
-      const lm = L.marker(lb.pos, { icon, interactive: false, keyboard: false }).addTo(MV.labelLayer);
+      const lm = L.marker(lb.pos, { icon, interactive: false, keyboard: false, zIndexOffset: lb.under ? -100000 : 0 }).addTo(MV.labelLayer);
       MV.mountedLabels.set(i, lm);
     }
   };
@@ -1042,7 +1090,7 @@
     let html = `<div class="drawer-hero">
       ${m.trainerPic ? `<img class="trainer-pic" src="${esc(m.trainerPic)}" alt="" onerror="this.remove()"/>` : heroImg ? `<img class="hero-icon" src="${esc(heroImg)}" alt="" onerror="this.remove()"/>` : ""}
       <div><div class="drawer-title">${esc(m.title)}</div>
-      <div class="drawer-meta"><a href="#" class="zone-jump" data-layer="${esc(m.layer)}">📍 ${esc(m.map || "")}</a>${m.sub ? ` <span class="pill">${esc(m.sub)}</span>` : ""}${m.badge ? ` <span class="pill">${esc(m.badge)}</span>` : ""}${m.double ? ` <span class="pill">Double Battle</span>` : ""}</div></div></div>`;
+      <div class="drawer-meta"><a href="#" class="zone-jump" data-layer="${esc(m.layer)}">📍 ${esc(m.map || "")}</a>${m.sub ? ` <span class="pill">${esc(m.sub)}</span>` : ""}${m.level ? ` <span class="pill">Lv. ${esc(m.level)}</span>` : ""}${m.tera ? ` <span class="tera-pill">Tera ${PX.typeBadge(m.tera, true)}</span>` : ""}${m.badge ? ` <span class="pill">${esc(m.badge)}</span>` : ""}${m.double ? ` <span class="pill">Double Battle</span>` : ""}</div></div></div>`;
 
     if (m.details) html += `<p class="drawer-details">${esc(m.details)}</p>`;
     if (m.items && m.items.length && m.party) html += `<div class="drawer-sub">Uses items: ${m.items.map(esc).join(", ")}</div>`;
@@ -1105,7 +1153,7 @@
         const p = PX.species(mon.species);
         if (!p) continue;
         const d = PX.defensive(p.types);
-        for (const t of PX.TYPES) if (d[t] > 1) types[t] = (types[t] || 0) + 1;
+        for (const t of PX.activeTypes()) if (d[t] > 1) types[t] = (types[t] || 0) + 1;
       }
       const top = Object.entries(types).sort((a, b) => b[1] - a[1]).slice(0, 5);
       if (top.length)
@@ -1114,6 +1162,7 @@
           .join(" ")}</div></div>`;
     }
 
+    if (m.den) html += denHtml(m.den);
     if (m.shop && m.shop.length) {
       const shopTitle = m.sub === "Prize Exchange" ? "Prize exchange" : "Shop inventory";
       html += `<div class="drawer-section"><div class="section-label">${shopTitle}</div><div class="shop-list">${m.shop
@@ -1121,7 +1170,7 @@
           const iconUrl = s.icon || (s.species ? PX.iconUrl(s.species) : PX.itemIconUrl(s.name));
           const labelHtml = s.species
             ? `<a href="#" class="dex-link" data-species="${esc(s.species)}">${PX.shopName(s.name)}</a>`
-            : `<span>${PX.shopName(s.name)}</span>`;
+            : `<span>${PX.shopName(s.name)}${s.note ? ` <small class="shop-tag">${esc(s.note)}</small>` : ""}</span>`;
           const priceHtml = s.priceText ? esc(s.priceText) : `₽${s.price}`;
           return `<div class="shop-row">${PX.img(iconUrl, s.species ? "poke-icon sm" : "item-icon")}${labelHtml}<span class="price">${priceHtml}</span></div>`;
         })
@@ -1152,7 +1201,7 @@
     }
     html += `<button class="ghost-btn" id="btn-copy-link">🔗 Copy link to this marker</button>`;
 
-    PX.openDrawer(`${c.icon} ${esc(c.label)}`, html, c.color);
+    PX.openDrawer(`${c.icon} ${esc(PX.catLabel(m.category))}`, html, c.color);
     const body = $("drawer-body");
     const bf = $("btn-found");
     if (bf)
@@ -1200,8 +1249,8 @@
     }
     MV._zoneOpen = zoneId;
     MV.selectedId = null;
-    const zm = d.map.markers.filter((m) => m.layer === L_.id && m.x >= z.x && m.x <= z.x + z.w && m.y >= z.y && m.y <= z.y + z.h && PX.CATEGORIES[m.category]?.count);
-    const zNpcs = d.map.markers.filter((m) => m.layer === L_.id && m.x >= z.x && m.x <= z.x + z.w && m.y >= z.y && m.y <= z.y + z.h && m.category === "npc");
+    const zm = d.map.markers.filter((m) => m.layer === L_.id && inZone(z, m.x, m.y) && PX.CATEGORIES[m.category]?.count);
+    const zNpcs = d.map.markers.filter((m) => m.layer === L_.id && inZone(z, m.x, m.y) && m.category === "npc");
     const vers = d.map.meta.versions || [];
     let html = `<div class="drawer-title">${esc(z.name)}</div>`;
     if (vers.length > 1) {

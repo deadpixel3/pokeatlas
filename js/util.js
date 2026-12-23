@@ -10,9 +10,11 @@
     emerald: { id: "emerald", label: "Emerald", short: "Emerald", files: ["map", "dex", "guide"], dataVer: "39", accent: "#10b981", gen: 3 },
     hgss: { id: "hgss", label: "HeartGold & SoulSilver", short: "HGSS", files: ["map", "dex", "guide"], dataVer: "39", accent: "#eab308", gen: 4 },
     lgpe: { id: "lgpe", label: "Let's Go, Pikachu! & Eevee!", short: "LGPE", files: ["map", "dex", "guide"], dataVer: "51", accent: "#facc15", gen: 7 },
+    sword: { id: "sword", label: "Sword", short: "Sword", files: ["map", "dex", "guide"], dataVer: "1", accent: "#22a7e0", gen: 8, openWorld: true,
+      catLabels: { tm: "TMs & TRs", pokemon: "Fixed, Gift & Legendary Pokémon", location: "Fly Points & Entrances" } },
   };
 
-  PX.VER_LABELS = { FR: "FireRed", LG: "LeafGreen", HG: "HeartGold", SS: "SoulSilver", LGP: "Pikachu", LGE: "Eevee" };
+  PX.VER_LABELS = { FR: "FireRed", LG: "LeafGreen", HG: "HeartGold", SS: "SoulSilver", LGP: "Pikachu", LGE: "Eevee", SW: "Sword" };
 
   PX.state = {
     game: null,
@@ -34,10 +36,12 @@
     trainer: { label: "Trainers", icon: "⚔️", color: "#3b82f6", count: true },
     master: { label: "Master Trainers", icon: "👑", color: "#facc15", count: true },
     gym: { label: "Gyms & Bosses", icon: "🏆", color: "#f97316", count: true },
+    den: { label: "Max Raid Dens", icon: "🔺", color: "#e11d8f", count: false },
     pokemon: { label: "Gift & Static Pokémon", icon: "⭐", color: "#10b981", count: true },
     npc: { label: "NPCs, Shops & Tutors", icon: "💬", color: "#06b6d4", count: false },
     location: { label: "Entrances", icon: "🚪", color: "#64748b", count: false },
   };
+  PX.catLabel = (k) => ((PX.GAMES[PX.state.game] || {}).catLabels || {})[k] || (PX.CATEGORIES[k] || {}).label || k || "";
 
   PX.ENC_LABELS = {
     land: "🌿 Grass / Cave",
@@ -55,12 +59,17 @@
     good_rod: "🎣 Good Rod",
     super_rod: "🎣 Super Rod",
     special_fishing: "🎣 Special Fishing (6 tiles)",
+    hidden: "❗ Hidden in grass (random encounters)",
+    beach: "🏖️ Beach",
+    puddle: "💧 Puddles",
+    tree: "🌳 Shaking trees",
+    fishing: "🎣 Fishing",
   };
 
   PX.TYPE_COLORS = {
     Normal: "#a8a77a", Fire: "#ee8130", Water: "#6390f0", Electric: "#f7d02c", Grass: "#7ac74c", Ice: "#96d9d6",
     Fighting: "#c22e28", Poison: "#a33ea1", Ground: "#e2bf65", Flying: "#a98ff3", Psychic: "#f95587", Bug: "#a6b91a",
-    Rock: "#b6a136", Ghost: "#735797", Dragon: "#6f35fc", Dark: "#705746", Steel: "#b7b7ce", Fairy: "#ee99ac", "???": "#68a090",
+    Rock: "#b6a136", Ghost: "#735797", Dragon: "#6f35fc", Dark: "#705746", Steel: "#b7b7ce", Fairy: "#ee99ac", Stellar: "#3f8f9b", "???": "#68a090",
   };
   PX.TYPES = ["Normal", "Fire", "Water", "Electric", "Grass", "Ice", "Fighting", "Poison", "Ground", "Flying",
     "Psychic", "Bug", "Rock", "Ghost", "Dragon", "Dark", "Steel"];
@@ -110,7 +119,7 @@
           for (const [method, slots] of Object.entries(tbl || {})) {
             for (const s of slots) {
               const k = PX.norm(s.species);
-              (d.avail[k] = d.avail[k] || []).push({ zoneId: z.id, zoneName: z.name, layer: L.id, method, ver, min: s.min, max: s.max, rate: s.rate, rateLabel: s.rateLabel, lure: !!s.lure });
+              (d.avail[k] = d.avail[k] || []).push({ zoneId: z.id, zoneName: z.name, layer: L.id, method, ver, min: s.min, max: s.max, rate: s.rate, rateLabel: s.rateLabel, lure: !!s.lure, need: s.need });
             }
           }
         }
@@ -136,6 +145,20 @@
         }
       }
     }
+  };
+
+  // zone hit test: bounding box, then the real outline when the zone has one
+  PX.inZone = (z, x, y) => {
+    if (x < z.x || x > z.x + z.w || y < z.y || y > z.y + z.h) return false;
+    if (!z.poly) return true;
+    let inside = false;
+    for (const ring of z.poly)
+      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const [xi, yi] = ring[i];
+        const [xj, yj] = ring[j];
+        if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+      }
+    return inside;
   };
 
   PX.speciesFromTitle = (title) => {
@@ -164,12 +187,14 @@
   PX.iconUrl = (name) => {
     const p = PX.species(name);
     if (!p) return "";
+    if (/^(sv|sword)$/.test(PX.state.game)) return `assets/sprites/${PX.state.game}/pokemon/${p.spriteKey}.webp`;
     if (p.spriteKey && p.spriteKey.includes("_")) return `assets/sprites/lgpe/icons/${p.spriteKey}.png`;
     return `assets/sprites/pokemon/icons/${p.nat}.png`;
   };
   PX.frontUrl = (name) => {
     const p = PX.species(name);
     if (!p) return "";
+    if (/^(sv|sword)$/.test(PX.state.game)) return `assets/sprites/${PX.state.game}/pokemon/${p.spriteKey}.webp`;
     if (p.spriteKey && p.spriteKey.includes("_")) return `assets/sprites/lgpe/front/${p.spriteKey}.png`;
     return `assets/sprites/pokemon/front/${p.nat}.png`;
   };
@@ -191,6 +216,8 @@
       .replace(/\s*[×x]\s*\d+\s*$/i, "")
       .replace(/^\d+ Coins$/, "Coin Case")
       .trim();
+    const own = PX.state.data && PX.state.data.map && PX.state.data.map.itemIcons;
+    if (own) return own[PX.norm(n)] || "";
     const tm = n.match(/^(TM|HM)\s?(\d+)/i);
     if (tm) return PX.assetUrl(`assets/sprites/items/${tm[1].toLowerCase()}${tm[2].padStart(2, "0")}.png`);
     return PX.assetUrl(`assets/sprites/items/${PX.slug(n)}.png`);
@@ -291,7 +318,7 @@
             ${PX.pokeIcon(mon.species, "poke-icon lg")}
             <div class="pm-id">
               <div class="pm-name"><a href="#" class="dex-link" data-species="${PX.esc(mon.species)}">${PX.esc(mon.species)}</a> <span class="pm-lv">${mon.level == null ? "Lv. = your lead" : "Lv. " + mon.level}</span></div>
-              <div class="pm-types">${p ? p.types.map((t) => PX.typeBadge(t, true)).join("") : ""}</div>
+              <div class="pm-types">${p ? p.types.map((t) => PX.typeBadge(t, true)).join("") : ""}${mon.gmax ? `<span class="tera-pill">Gigantamax</span>` : ""}${mon.tera ? `<span class="tera-pill">Tera ${PX.typeBadge(mon.tera, true)}</span>` : ""}</div>
             </div>
             ${mon.item ? `<span class="pm-item" title="Held: ${PX.esc(mon.item)}">${PX.img(PX.itemIconUrl(mon.item), "item-icon")}<span>${PX.esc(mon.item)}</span></span>` : ""}
           </div>
@@ -408,11 +435,12 @@
   };
 
   // ---------- Encounters table ----------
+  PX.encLabel = (method) => (/^(sv|sword)$/.test(PX.state.game) && { land: "🌿 On land", water: "🌊 In water", sky: "☁️ Flying" }[method]) || PX.ENC_LABELS[method] || method;
   PX.encounterHtml = (z, ver) => {
     const enc = z.encounters || {};
     const versions = Object.keys(enc);
     const multi = versions.length > 1;
-    const order = ["land", "land_morn", "land_day", "land_nite", "rare", "water", "rare_water", "sky", "rare_sky", "rock_smash", "headbutt", "old_rod", "good_rod", "super_rod", "special_fishing"];
+    const order = ["land", "land_morn", "land_day", "land_nite", "hidden", "beach", "puddle", "rare", "water", "rare_water", "sky", "rare_sky", "rock_smash", "headbutt", "old_rod", "good_rod", "super_rod", "special_fishing", "fishing", "tree"];
     const showVers = multi && ver === "BOTH" ? versions : multi ? [ver] : versions;
     let html = "";
     for (const method of order) {
@@ -431,7 +459,7 @@
         const rb = Math.max(...Object.values(b.per).map((s) => s.rate));
         return rb - ra;
       });
-      html += `<div class="enc-group${isRareGroup ? " is-rare" : ""}"><div class="enc-group-title">${PX.ENC_LABELS[method] || method}</div>
+      html += `<div class="enc-group${isRareGroup ? " is-rare" : ""}"><div class="enc-group-title">${PX.encLabel(method)}</div>
         <div class="enc-list">${list
           .map((r) => {
             const ss = Object.values(r.per);
@@ -447,13 +475,16 @@
               : hasLure
               ? `<span class="lure-pill" title="1% rare slot — Lure boosts spawn rate">🧪 Lure</span>`
               : "";
+            const extra = [...new Set(ss.flatMap((s) => [s.when && `${PX.state.game === "sword" ? "⛅" : "🕑"} ${s.when}`, s.need && `🔒 ${s.need}`]).filter(Boolean))]
+              .map((x) => `<span class="enc-tag">${PX.esc(x)}</span>`)
+              .join("");
             const pills =
               multi && ver === "BOTH"
                 ? `<span class="ver-pills">${versions.map((v) => `<span class="ver-pill ${v.toLowerCase()} ${r.per[v] ? "on" : "off"}">${v}</span>`).join("")}</span>`
                 : "";
             return `<a href="#" class="enc-row dex-link" data-species="${PX.esc(r.species)}">
               ${PX.pokeIcon(r.species)}
-              <span class="enc-name"><span class="enc-title"><span class="enc-sp">${PX.esc(r.species)}</span><span class="enc-types">${PX.typeBadges(r.species)}</span>${lureBadge}</span>${PX.weakOf(r.species, { tag: "span" })}</span>
+              <span class="enc-name"><span class="enc-title"><span class="enc-sp">${PX.esc(r.species)}</span><span class="enc-types">${PX.typeBadges(r.species)}</span>${lureBadge}${extra}</span>${PX.weakOf(r.species, { tag: "span" })}</span>
               <span class="enc-meta">
                 <span class="enc-rate${isRareGroup ? " rare-rate" : ""}"><span class="rate-bar" style="--r:${Math.min(100, maxRate)}%"></span>${PX.esc(rateStr)}</span>
                 <span class="enc-sub"><span class="enc-lv">Lv. ${mn === mx ? mn : mn + "–" + mx}</span>${pills}</span>
@@ -464,6 +495,7 @@
           .map((n) => `<div class="note">${PX.esc(n)}</div>`)
           .join("")}</div>`;
     }
+    if (html && PX.state.game === "sword") html += `<div class="note">Pokémon you can see come from the game's own spawn chances, averaged over the area's spawn spots. A range means the chance changes with the weather. ⛅ lists the weathers it needs.</div>`;
     if (z.note) html += `<div class="note">${PX.esc(z.note)}</div>`;
     return html || `<div class="muted">No wild Pokémon in this area.</div>`;
   };
