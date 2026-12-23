@@ -60,8 +60,9 @@ img { image-rendering: pixelated; }
 .game-btn:hover, .game-btn:focus-visible { color: var(--text); background: var(--panel2); }
 .game-btn.active { color: #fff; background: linear-gradient(135deg, var(--accent), var(--accent2)); }
 .game-trigger:focus-visible, .game-btn:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }
-.view-tabs { display: flex; gap: 2px; margin-left: 4px; }
-.view-tabs a { display: flex; align-items: center; gap: 6px; padding: 8px 12px; border-radius: 9px; text-decoration: none; color: var(--muted); font-size: 14px; white-space: nowrap; }
+.view-tabs { display: flex; gap: 4px; margin-left: 4px; }
+.view-tabs a { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 14px; border-radius: 10px; text-decoration: none; color: var(--muted); font-size: 24px; line-height: 1; white-space: nowrap; }
+.view-tabs a span { font-size: 14px; }
 .view-tabs a:hover { background: var(--panel2); color: var(--text); }
 .view-tabs a.active { background: var(--panel2); color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
 .global-search { margin-left: auto; position: relative; width: min(380px, 32vw); }
@@ -526,8 +527,10 @@ body[data-view]:not([data-view="map"]) .map-only { display: none; }
 ::-webkit-scrollbar-track { background: transparent; }
 
 /* ===== Responsive ===== */
-@media (max-width: 1480px) {
-  .view-tabs a span { display: none; }
+@media (max-width: 1340px) {
+  /* no room beside the icon: put the label under it */
+  .view-tabs a { flex-direction: column; justify-content: center; gap: 4px; height: 48px; padding: 0 10px; font-size: 21px; }
+  .view-tabs a span { font-size: 11px; font-weight: 600; }
 }
 @media (max-width: 1180px) {
   .global-search { width: min(280px, 30vw); }
@@ -541,7 +544,7 @@ body[data-view]:not([data-view="map"]) .map-only { display: none; }
   .brand-name { display: none; }
   .global-search { order: 5; width: 100%; margin: 0; }
   .view-tabs { margin-left: auto; }
-  .view-tabs a { padding: 8px; }
+  .view-tabs a { padding: 0 8px; }
   #sidebar { position: absolute; left: 0; top: 0; bottom: 0; transform: translateX(-100%); transition: transform .2s; box-shadow: 10px 0 40px #000a; }
   body.sidebar-open #sidebar { transform: none; }
   .sidebar-edge-toggle { display: none; }
@@ -559,14 +562,17 @@ body[data-view]:not([data-view="map"]) .map-only { display: none; }
   .catch-list { grid-template-columns: 1fr; }
 }
 @media (max-width: 480px) {
-  /* tighter header so the game menu and view tabs fit on one phone row */
+  /* tighter header so the game menu and search fit on one phone row */
   .game-trigger { padding: 6px 8px 6px 4px; gap: 4px; }
   .game-caret { margin-left: 0; }
   .game-menu { min-width: 0; width: max-content; max-width: calc(100vw - 100px); }
   .game-btn span { white-space: normal; }
-  .view-tabs { margin-left: 0; }
-  .view-tabs a { padding: 8px 7px; }
-  .global-search { flex: 1 1 130px; width: auto; }
+}
+@media (max-width: 620px) {
+  /* search moves up beside the game menu, the labelled view tabs get their own row */
+  .global-search { order: 0; flex: 1 1 80px; width: auto; min-width: 0; }
+  .view-tabs { order: 5; width: 100%; margin: 0; gap: 0; }
+  .view-tabs a { flex: 1 1 auto; padding: 0 4px; }
 }
 
 /* ===== Weakness strip (every Pokémon card) ===== */
