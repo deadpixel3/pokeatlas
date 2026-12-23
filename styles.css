@@ -21,6 +21,7 @@
 body[data-game="emerald"] { --accent: #10b981; --accent2: #0ea5e9; }
 body[data-game="hgss"] { --accent: #eab308; --accent2: #38bdf8; }
 body[data-game="lgpe"] { --accent: #facc15; --accent2: #d97706; }
+body[data-game="sv"] { --accent: #e0483e; --accent2: #9f2a22; }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); overflow: hidden; }
 a { color: inherit; }
@@ -515,8 +516,12 @@ body[data-view]:not([data-view="map"]) .map-only { display: none; }
 ::-webkit-scrollbar-track { background: transparent; }
 
 /* ===== Responsive ===== */
-@media (max-width: 1180px) {
+@media (max-width: 1480px) {
   .view-tabs a span { display: none; }
+}
+@media (max-width: 1180px) {
+  .game-btn:not(.active) { padding-right: 4px; }
+  .game-btn:not(.active) span { display: none; }
   .global-search { width: min(280px, 30vw); }
   .guide-cols { grid-template-columns: 1fr; }
   .team-slots { grid-template-columns: repeat(3, 1fr); }
@@ -539,11 +544,20 @@ body[data-view]:not([data-view="map"]) .map-only { display: none; }
   .dex-hero { flex-direction: column; text-align: center; }
   .dex-hero-art, .dex-hero-art img { width: 144px; height: 144px; flex-basis: 144px; }
   .facts { justify-content: center; }
-  .dex-grid { grid-template-columns: 1fr; }
+  .dex-grid { grid-template-columns: minmax(0, 1fr); }
+  .dex-grid > .card:has(.move-table) { overflow-x: auto; }
   .span2 { grid-column: auto; }
   .team-slots { grid-template-columns: repeat(2, 1fr); }
   .detail-drawer { top: auto; left: 6px; right: 6px; width: auto; height: 62vh; bottom: 6px; }
   .catch-list { grid-template-columns: 1fr; }
+}
+@media (max-width: 480px) {
+  /* five games on a phone: icons only, and search shares the row with the view tabs */
+  .game-btn, .game-btn:not(.active) { padding: 3px 5px; }
+  .game-btn span { display: none; }
+  .view-tabs { margin-left: 0; }
+  .view-tabs a { padding: 8px 7px; }
+  .global-search { flex: 1 1 130px; width: auto; }
 }
 
 /* ===== Weakness strip (every Pokémon card) ===== */
@@ -603,3 +617,11 @@ body { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 .team-tabs.sub { margin-top: 6px; }
 .team-tabs.sub > .tabs .tab { font-size: 11px; padding: 4px 9px; }
 .shop-tag { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 999px; font-size: 10.5px; color: var(--muted); border: 1px solid var(--line); vertical-align: 1px; }
+/* Scarlet: high-resolution art, so smooth instead of pixelated */
+img[src*="sprites/sv/"], body[data-game="sv"] .pixel-tiles, body[data-game="sv"] .leaflet-tile { image-rendering: auto; }
+/* Leaflet unsets max-width on marker images, so these large icons need a fixed size */
+body[data-game="sv"] .mk img { width: 24px; height: 24px; object-fit: contain; margin-top: 0; }
+body[data-game="sv"] .mk.cat-pokemon img { width: 26px; height: 26px; margin: 0; }
+.tera-pill { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--muted); }
+.tera-pill .type-badge { margin-right: 0; }
+.enc-tag { font-size: 10.5px; color: var(--muted); border: 1px solid var(--line2); border-radius: 5px; padding: 0 5px; white-space: nowrap; }

@@ -50,16 +50,19 @@
       super_rod: unlockAt(/Super Rod/i),
       rock_smash: unlockAt(smashOut ? /Rock Smash outside battle/i : /Rock Smash/i),
     };
+    // open-world games: an area can hold Pokémon far above the chapter's level, or ones locked until later
+    const open = !!PX.GAMES[PX.state.game].openWorld;
     chapters.forEach((ch, i) => {
       const areas = new Set(ch.areas || []);
+      const reach = (lv, need) => !open || (!need && (+lv || 0) <= (+ch.levelCap || 100) + 3);
       for (const [k, list] of Object.entries(d.avail)) {
         if (first[k] !== undefined) continue;
-        if (list.some((a) => areas.has(a.zoneId) && i >= (gate[a.method] || 0))) first[k] = i;
+        if (list.some((a) => areas.has(a.zoneId) && i >= (gate[a.method] || 0) && reach(a.min, a.need))) first[k] = i;
       }
       for (const [k, list] of Object.entries(d.giftAvail)) {
         if (first[k] !== undefined && first[k] <= i) continue;
         const ok = (m) => !m.noAvail && (!m.availableFrom || i >= chapters.findIndex((c) => c.id === m.availableFrom));
-        if (list.some((m) => ok(m) && [...areas].some((z) => markerInZone(m, z)))) first[k] = Math.min(first[k] ?? 999, i);
+        if (list.some((m) => ok(m) && reach(m.level) && [...areas].some((z) => markerInZone(m, z)))) first[k] = Math.min(first[k] ?? 999, i);
       }
     });
     // evolutions inherit availability from their pre-evolution, but a level evolution only
@@ -87,12 +90,20 @@
       }
       return itemCache[n];
     };
-    const evoAt = (text) => {
+    const evoAt = (text, p) => {
       const lv = /^Level (\d+)/.exec(text);
       if (lv) return levelAt(+lv[1]);
       if (/^Trade/.test(text)) return chapters.length; // needs a second game: never counts as available
       if (/^Mega Evolve/.test(text)) return unlockAt(/Key Stone|Mega Stone/i);
       let at = 0;
+      if (open) {
+        if (/not possible|Gimmighoul Coins/.test(text)) return chapters.length; // 999 coins: a long hunt, never "by now"
+        const mvName = /(?:knowing|using) (.+?)(?: \d+ times| \(.*)?$/.exec(text);
+        const learn = mvName && (p.learnset || []).find((x) => x[1] === mvName[1]);
+        if (learn) return levelAt(learn[0]);
+        const held = /holding (?:a |an )?(.+?)(?: \(.*)?$/.exec(text);
+        if (held) return itemAt(held[1]);
+      }
       const use = /^Use (.+?)(?: while holding (.+))?$/.exec(text);
       if (use) at = Math.max(itemAt(use[1]), use[2] ? itemAt(use[2]) : 0);
       else {
@@ -109,7 +120,7 @@
         if (first[k] === undefined) continue;
         for (const e of p.evolutions || []) {
           const kk = PX.norm(e.into);
-          const at = Math.max(first[k], evoAt(e.text || ""));
+          const at = Math.max(first[k], evoAt(e.text || "", p));
           if (at < chapters.length && (first[kk] === undefined || first[kk] > at)) {
             first[kk] = at;
             changed = true;
@@ -122,7 +133,7 @@
   };
   function markerInZone(m, zoneId) {
     const z = PX.state.data.zonesById[zoneId];
-    return z && m.layer === z.layer && m.x >= z.x && m.x <= z.x + z.w && m.y >= z.y && m.y <= z.y + z.h;
+    return z && m.layer === z.layer && PX.inZone(z, m.x, m.y);
   }
   PX.markerInZone = markerInZone;
 

@@ -1,6 +1,6 @@
-# PokéAtlas: FireRed, LeafGreen, Emerald, HeartGold/SoulSilver & Let's Go Pikachu/Eevee
+# PokéAtlas: FireRed, LeafGreen, Emerald, HeartGold/SoulSilver, Let's Go Pikachu/Eevee & Scarlet
 
-One site for playing Pokémon Kanto, Hoenn & Johto games: an interactive map, a walkthrough, a Pokédex, a team builder and a type chart, with a switch between **Pokémon FireRed & LeafGreen** (Kanto + Sevii Islands), **Pokémon Emerald** (Hoenn), **Pokémon HeartGold & SoulSilver** (Johto + Kanto), and **Pokémon: Let's Go, Pikachu! & Eevee!** (3D-rendered Switch Kanto + Dungeons & Gyms).
+One site for playing Pokémon Kanto, Hoenn, Johto & Paldea games: an interactive map, a walkthrough, a Pokédex, a team builder and a type chart, with a switch between **Pokémon FireRed & LeafGreen** (Kanto + Sevii Islands), **Pokémon Emerald** (Hoenn), **Pokémon HeartGold & SoulSilver** (Johto + Kanto), **Pokémon: Let's Go, Pikachu! & Eevee!** (3D-rendered Switch Kanto + Dungeons & Gyms), and **Pokémon Scarlet** (Paldea, Kitakami and Blueberry Academy).
 
 Live: https://deadpixel3.github.io/pokeatlas/
 
@@ -17,6 +17,7 @@ Live: https://deadpixel3.github.io/pokeatlas/
 - Every Pokémon shows **what it is weak to**: wild encounters, trainer teams, gifts and statics.
 - Wild encounter tables per area, with the FR/LG version toggle.
 - Progress checklist saved in your browser, with export, import and reset.
+- Scarlet uses the game's own map images, with area outlines, Tera Types, Titans, Team Star bases, ominous stakes and Legendary spots. Its encounter rates are estimates, worked out from the game's spawn weights.
 
 **Walkthrough**
 - Chapter by chapter through the main story and the postgame.
@@ -32,7 +33,7 @@ Live: https://deadpixel3.github.io/pokeatlas/
 - Boss matchups with counters.
 
 **Type chart**
-- Gen 3 chart read from each game, plus a dual-type calculator.
+- Type chart read from each game, plus a dual-type calculator.
 
 Everything is static and works offline. Open `index.html` directly, or serve the folder.
 
@@ -74,7 +75,12 @@ Let's Go, Pikachu! & Eevee! is rendered directly from the Switch `.gfbmdl` 3D mo
 .venv/bin/python scripts/lgpe/build_lgpe_data.py
 ```
 
-Then wrap the data and cut the map tiles:
+Pokémon Scarlet is built from decoded game tables, icons and the three map images in `.repo/scarlet` (not in git, see the top of the script for the file list). It covers Scarlet only, not Violet exclusives:
+```bash
+.venv/bin/python scripts/sv/build_sv.py
+```
+
+Then wrap the data and cut the map tiles (add a game name, such as `sv`, to do just that one):
 ```bash
 .venv/bin/python scripts/finalize_data.py
 ```

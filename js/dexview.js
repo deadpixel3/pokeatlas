@@ -122,7 +122,7 @@
         .map(
           (a) => `<a href="#" class="loc-row map-link" data-zone="${esc(a.zoneId)}">
           <span class="loc-zone">📍 ${esc(a.zoneName)}</span>
-          <span class="loc-method">${PX.ENC_LABELS[a.method] || a.method}${a.lure && !String(a.method).startsWith("rare") ? ` <span class="lure-pill">🧪 Lure</span>` : ""}</span>
+          <span class="loc-method">${PX.encLabel(a.method)}${a.lure && !String(a.method).startsWith("rare") ? ` <span class="lure-pill">🧪 Lure</span>` : ""}</span>
           ${multiVer ? `<span class="ver-pills">${(d.map.meta.versions || []).map((v) => `<span class="ver-pill ${v.toLowerCase()} ${a.vers.has(v) ? "on" : "off"}">${v}</span>`).join("")}</span>` : ""}
           <span class="loc-lv">Lv. ${a.min === a.max ? a.min : a.min + "–" + a.max}</span>
           <span class="loc-rate">${esc(a.rateLabel || `${a.rate}%`)}</span></a>`
@@ -164,7 +164,8 @@
             <div class="dex-hero-types">${p.types.map((t) => PX.typeBadge(t)).join("")}</div>
             ${p.flavor ? `<p class="flavor">${esc(p.flavor)}</p>` : ""}
             <div class="facts">
-              ${d.dex.noAbilities ? "" : `<span><b>Abilities</b>${esc(p.abilities.join(" / "))}</span>`}
+              ${d.dex.noAbilities ? "" : `<span><b>Abilities</b>${esc(p.abilities.map((a) => (a === p.hiddenAbility ? `${a} (Hidden)` : a)).join(" / "))}</span>`}
+              ${p.dexNo && Object.keys(p.dexNo).length ? `<span><b>Regional no.</b>${esc(Object.entries(p.dexNo).map(([r, n]) => `${r} #${n}`).join(", "))}</span>` : ""}
               ${p.height ? `<span><b>Height</b>${(p.height / 10).toFixed(1)} m</span><span><b>Weight</b>${(p.weight / 10).toFixed(1)} kg</span>` : ""}
               <span><b>Catch rate</b>${p.catchRate}</span><span><b>Growth</b>${esc(p.growth)}</span>
               ${p.eggGroups && p.eggGroups.length ? `<span><b>Egg groups</b>${esc(p.eggGroups.join(", "))}</span>` : ""}<span><b>Gender</b>${esc(p.gender || "")}</span>
@@ -183,8 +184,9 @@
           <div class="card span2"><h3>Evolution</h3><div class="evo-chain">${evoChain(p)}</div>${d.dex.modNote ? `<div class="note" style="margin-top:8px">${esc(d.dex.modNote)}</div>` : ""}</div>
           <div class="card span2"><h3>Level-up moves</h3><table class="move-table"><thead><tr><th>Lv</th><th>Move</th><th>Type</th><th>Cat</th><th>Pow</th><th>Acc</th><th>PP</th></tr></thead><tbody>
             ${(p.learnset || []).map(([lv, mn]) => moveRow(lv, mn)).join("")}</tbody></table></div>
-          <div class="card span2"><h3>TM / HM compatibility <small class="muted">${tmCodes.length}</small></h3><table class="move-table"><thead><tr><th>TM</th><th>Move</th><th>Type</th><th>Cat</th><th>Pow</th><th>Acc</th><th>PP</th></tr></thead><tbody>
+          <div class="card span2"><h3>${d.dex.gen >= 9 ? "TM" : "TM / HM"} compatibility <small class="muted">${tmCodes.length}</small></h3><table class="move-table"><thead><tr><th>TM</th><th>Move</th><th>Type</th><th>Cat</th><th>Pow</th><th>Acc</th><th>PP</th></tr></thead><tbody>
             ${tmCodes.map((c) => moveRow(c, tms[c] || c)).join("")}</tbody></table></div>
+          ${p.reminder && p.reminder.length ? `<div class="card"><h3>Move Reminder only</h3><div class="chip-list">${p.reminder.map((m) => moveChip(m)).join("")}</div></div>` : ""}
           ${p.tutor && p.tutor.length ? `<div class="card"><h3>Move tutors</h3><div class="chip-list">${p.tutor.map((m) => moveChip(m)).join("")}</div></div>` : ""}
           ${p.eggMoves && p.eggMoves.length ? `<div class="card"><h3>Egg moves</h3><div class="chip-list">${p.eggMoves.map((m) => moveChip(m)).join("")}</div></div>` : ""}
         </div>

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Post-processing shared by both games.
+"""Post-processing shared by all games.
 
 1. Wraps the FRLG map data (assets/data/map_data.json) into assets/data/frlg/map.js,
    normalising species / move names to the Pokédex spelling.
 2. Cuts very large layer images into 512px WebP tile pyramids (assets/tiles/<game>/<layer>/<z>/<x>_<y>.webp)
    and records the tile info on each layer, so the browser never has to decode a 100-megapixel PNG.
 
-Usage: .venv/bin/python scripts/finalize_data.py
+Usage: .venv/bin/python scripts/finalize_data.py [game ...]   (no names: every game)
 """
 
 import json
@@ -41,7 +41,7 @@ def write_js(path, game, key, obj):
         f.write(";\n")
 
 
-def make_tiles(img_path, out_dir, lossless=True, quality=100):
+def make_tiles(img_path, out_dir, lossless=True, quality=100, pad=(15, 23, 42)):
     im = Image.open(img_path).convert("RGB")
     w, h = im.size
     levels = []
@@ -55,7 +55,7 @@ def make_tiles(img_path, out_dir, lossless=True, quality=100):
             for tx in range((cw + TILE - 1) // TILE):
                 tile = cur.crop((tx * TILE, ty * TILE, min(cw, (tx + 1) * TILE), min(ch, (ty + 1) * TILE)))
                 if tile.size != (TILE, TILE):
-                    canvas = Image.new("RGB", (TILE, TILE), (15, 23, 42))
+                    canvas = Image.new("RGB", (TILE, TILE), pad)
                     canvas.paste(tile, (0, 0))
                     tile = canvas
                 tile.save(zdir / f"{tx}_{ty}.webp", "WEBP", lossless=lossless, quality=quality, method=4)
@@ -67,15 +67,15 @@ def make_tiles(img_path, out_dir, lossless=True, quality=100):
     return min(levels)
 
 
-def tile_layers(game, layers, lossless=True, quality=100):
+def tile_layers(game, layers, lossless=True, quality=100, src=None):
     for L in layers:
         if max(L["width"], L["height"]) < TILE_THRESHOLD:
             L.pop("tiles", None)
             continue
         out = ROOT / "assets" / "tiles" / game / L["id"]
-        img = ROOT / L["image"]
+        img = src / f"{L['id']}.png" if src else ROOT / L["image"]
         stamp = out / ".src"
-        sig = f"{img.stat().st_size}:{int(img.stat().st_mtime)}:{int(lossless)}:{quality}"
+        sig = f"{img.stat().st_size}:{int(img.stat().st_mtime)}:{int(lossless)}:{quality}" + (f":{L['bg']}" if "bg" in L else "")
         if stamp.exists() and stamp.read_text() == sig:
             minz = min(int(p.name) for p in out.iterdir() if p.is_dir())
         else:
@@ -83,7 +83,7 @@ def tile_layers(game, layers, lossless=True, quality=100):
             if out.exists():
                 for p in sorted(out.rglob("*"), reverse=True):
                     p.unlink() if p.is_file() else p.rmdir()
-            minz = make_tiles(img, out, lossless=lossless, quality=quality)
+            minz = make_tiles(img, out, lossless=lossless, quality=quality, pad=tuple(bytes.fromhex(L.get("bg", "#0f172a")[1:])))
             stamp.write_text(sig)
         L["tiles"] = {"url": f"assets/tiles/{game}/{L['id']}/{{z}}/{{x}}_{{y}}.webp", "size": TILE, "minNativeZoom": minz,
                       "maxNativeZoom": 0}
@@ -1081,8 +1081,23 @@ def finalize_lgpe():
     print("lgpe: map.js updated", len(data["markers"]), "markers")
 
 
+def finalize_sv():
+    p = DATA / "sv" / "map.js"
+    if not p.exists():
+        return
+    data = load_js(p, "map")
+    # The source images stay in .repo: only the tiles are published.
+    tile_layers("sv", data["layers"], lossless=False, quality=86, src=ROOT / ".repo" / "scarlet")
+    data["meta"]["totalMarkers"] = len(data["markers"])
+    write_js(p, "sv", "map", data)
+    print("sv: map.js updated", len(data["markers"]), "markers")
+
+
 if __name__ == "__main__":
-    finalize_frlg()
-    finalize_emerald()
-    finalize_hgss()
-    finalize_lgpe()
+    steps = {"frlg": finalize_frlg, "emerald": finalize_emerald, "hgss": finalize_hgss, "lgpe": finalize_lgpe, "sv": finalize_sv}
+    names = sys.argv[1:] or list(steps)
+    unknown = [n for n in names if n not in steps]
+    if unknown:
+        sys.exit(f"unknown game: {', '.join(unknown)} (known: {', '.join(steps)})")
+    for n in names:
+        steps[n]()
