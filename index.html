@@ -7,7 +7,7 @@
   <meta name="description" content="Interactive maps, walkthroughs, Pokédex, team builder and type chart for Pokémon FireRed, LeafGreen, Emerald, HeartGold, SoulSilver, Let's Go Pikachu/Eevee, Sword, and Scarlet." />
   <link rel="icon" href="assets/sprites/items/pokeball.png?v=42" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" crossorigin="" onerror="this.onerror=null;this.href='https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'" />
-  <link rel="stylesheet" href="styles.css?v=51" />
+  <link rel="stylesheet" href="styles.css?v=52" />
   <link rel="preload" as="script" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js" crossorigin="" />
   <script>
     (function () {
@@ -45,25 +45,31 @@
         <span class="brand-name">Poké<b>Atlas</b></span>
       </a>
 
-      <div class="game-switch" role="tablist" aria-label="Game">
-        <button class="game-btn" data-game="frlg" role="tab" title="FireRed &amp; LeafGreen" aria-label="FireRed &amp; LeafGreen">
+      <div class="game-switch">
+        <button id="game-trigger" class="game-trigger" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="game-menu" aria-label="Choose game">
           <img src="assets/sprites/pokemon/icons/6.png" alt="" /><span><b>FRLG</b><small>Kanto</small></span>
+          <svg class="game-caret" viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" /></svg>
         </button>
-        <button class="game-btn" data-game="emerald" role="tab" title="Emerald" aria-label="Emerald">
-          <img src="assets/sprites/pokemon/icons/384.png" alt="" /><span><b>Emerald</b><small>Hoenn</small></span>
-        </button>
-        <button class="game-btn" data-game="hgss" role="tab" title="HeartGold &amp; SoulSilver" aria-label="HeartGold &amp; SoulSilver">
-          <img src="assets/sprites/pokemon/icons/250.png" alt="" /><span><b>HGSS</b><small>Johto</small></span>
-        </button>
-        <button class="game-btn" data-game="lgpe" role="tab" title="Let's Go, Pikachu! &amp; Eevee!" aria-label="Let's Go, Pikachu! &amp; Eevee!">
-          <img src="assets/sprites/pokemon/icons/25.png" alt="" /><span><b>LGPE</b><small>Kanto</small></span>
-        </button>
-        <button class="game-btn" data-game="sword" role="tab" title="Sword" aria-label="Sword">
-          <img src="assets/sprites/sword/pokemon/888_0.webp" alt="" /><span><b>Sword</b><small>Galar</small></span>
-        </button>
-        <button class="game-btn" data-game="sv" role="tab" title="Scarlet" aria-label="Scarlet">
-          <img src="assets/sprites/sv/pokemon/998_0.webp" alt="" /><span><b>Scarlet</b><small>Paldea</small></span>
-        </button>
+        <div id="game-menu" class="game-menu hidden" role="menu" aria-label="Game">
+          <button class="game-btn" data-game="frlg" type="button" role="menuitemradio" aria-checked="false" tabindex="-1">
+            <img src="assets/sprites/pokemon/icons/6.png" alt="" /><span><b>FireRed &amp; LeafGreen</b><small>Kanto</small></span>
+          </button>
+          <button class="game-btn" data-game="emerald" type="button" role="menuitemradio" aria-checked="false" tabindex="-1">
+            <img src="assets/sprites/pokemon/icons/384.png" alt="" /><span><b>Emerald</b><small>Hoenn</small></span>
+          </button>
+          <button class="game-btn" data-game="hgss" type="button" role="menuitemradio" aria-checked="false" tabindex="-1">
+            <img src="assets/sprites/pokemon/icons/250.png" alt="" /><span><b>HeartGold &amp; SoulSilver</b><small>Johto</small></span>
+          </button>
+          <button class="game-btn" data-game="lgpe" type="button" role="menuitemradio" aria-checked="false" tabindex="-1">
+            <img src="assets/sprites/pokemon/icons/25.png" alt="" /><span><b>Let's Go, Pikachu! &amp; Eevee!</b><small>Kanto</small></span>
+          </button>
+          <button class="game-btn" data-game="sword" type="button" role="menuitemradio" aria-checked="false" tabindex="-1">
+            <img src="assets/sprites/sword/pokemon/888_0.webp" alt="" /><span><b>Sword</b><small>Galar</small></span>
+          </button>
+          <button class="game-btn" data-game="sv" type="button" role="menuitemradio" aria-checked="false" tabindex="-1">
+            <img src="assets/sprites/sv/pokemon/998_0.webp" alt="" /><span><b>Scarlet</b><small>Paldea</small></span>
+          </button>
+        </div>
       </div>
 
       <nav class="view-tabs" aria-label="Sections">
@@ -221,6 +227,6 @@
   <script src="js/teamview.js?v=49"></script>
   <script src="js/typesview.js?v=47"></script>
   <script src="js/guideview.js?v=49"></script>
-  <script src="js/app.js?v=49"></script>
+  <script src="js/app.js?v=50"></script>
 </body>
 </html>

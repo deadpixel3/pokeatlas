@@ -44,13 +44,22 @@ img { image-rendering: pixelated; }
 .brand { display: flex; align-items: center; gap: 8px; text-decoration: none; font-size: 18px; letter-spacing: .2px; }
 .brand-ball { width: 26px; height: 26px; }
 .brand-name b { color: var(--accent); }
-.game-switch { display: flex; background: var(--bg2); border: 1px solid var(--line); border-radius: 12px; padding: 3px; gap: 3px; }
-.game-btn { display: flex; align-items: center; gap: 6px; border: 0; background: transparent; padding: 3px 12px 3px 4px; border-radius: 9px; color: var(--muted); transition: .15s; }
-.game-btn img { width: 32px; height: 32px; margin: -4px 0; }
-.game-btn span { display: flex; flex-direction: column; line-height: 1.05; text-align: left; }
-.game-btn small { font-size: 10px; opacity: .8; }
-.game-btn:hover { color: var(--text); background: var(--panel2); }
-.game-btn.active { color: #fff; background: linear-gradient(135deg, var(--accent), var(--accent2)); box-shadow: 0 4px 14px -6px var(--accent); }
+.game-switch { position: relative; flex: none; }
+.game-trigger, .game-btn { display: flex; align-items: center; gap: 6px; border: 0; transition: .15s; }
+.game-trigger { padding: 6px 12px 6px 6px; border-radius: 12px; color: #fff; background: linear-gradient(135deg, var(--accent), var(--accent2)); box-shadow: 0 4px 14px -6px var(--accent); }
+.game-trigger:hover { filter: brightness(1.08); }
+.game-trigger img, .game-btn img { width: 32px; height: 32px; margin: -4px 0; object-fit: contain; }
+.game-trigger span, .game-btn span { display: flex; flex-direction: column; line-height: 1.05; text-align: left; white-space: nowrap; }
+.game-trigger small, .game-btn small { font-size: 10px; opacity: .8; }
+.game-caret { flex: none; margin-left: 4px; transition: transform .15s; }
+.game-trigger[aria-expanded="true"] .game-caret { transform: rotate(180deg); }
+.game-menu { position: absolute; z-index: 10; left: 0; top: calc(100% + 8px); display: flex; flex-direction: column; gap: 2px; min-width: 250px; max-height: calc(100dvh - 70px); overflow-y: auto; padding: 6px; background: var(--panel); border: 1px solid var(--line2); border-radius: 12px; box-shadow: 0 20px 50px -10px #000c; }
+.game-btn { flex: none; gap: 10px; width: 100%; background: transparent; padding: 9px 12px 9px 8px; border-radius: 8px; color: var(--muted); }
+.game-btn b { font-size: 14px; }
+.game-btn small { font-size: 11px; margin-top: 3px; }
+.game-btn:hover, .game-btn:focus-visible { color: var(--text); background: var(--panel2); }
+.game-btn.active { color: #fff; background: linear-gradient(135deg, var(--accent), var(--accent2)); }
+.game-trigger:focus-visible, .game-btn:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }
 .view-tabs { display: flex; gap: 2px; margin-left: 4px; }
 .view-tabs a { display: flex; align-items: center; gap: 6px; padding: 8px 12px; border-radius: 9px; text-decoration: none; color: var(--muted); font-size: 14px; white-space: nowrap; }
 .view-tabs a:hover { background: var(--panel2); color: var(--text); }
@@ -521,8 +530,6 @@ body[data-view]:not([data-view="map"]) .map-only { display: none; }
   .view-tabs a span { display: none; }
 }
 @media (max-width: 1180px) {
-  .game-btn:not(.active) { padding-right: 4px; }
-  .game-btn:not(.active) span { display: none; }
   .global-search { width: min(280px, 30vw); }
   .guide-cols { grid-template-columns: 1fr; }
   .team-slots { grid-template-columns: repeat(3, 1fr); }
@@ -532,7 +539,6 @@ body[data-view]:not([data-view="map"]) .map-only { display: none; }
   #topbar { flex-wrap: wrap; height: auto; padding: 8px 10px; gap: 8px; }
   .only-mobile { display: grid; }
   .brand-name { display: none; }
-  .game-btn small { display: none; }
   .global-search { order: 5; width: 100%; margin: 0; }
   .view-tabs { margin-left: auto; }
   .view-tabs a { padding: 8px; }
@@ -553,9 +559,11 @@ body[data-view]:not([data-view="map"]) .map-only { display: none; }
   .catch-list { grid-template-columns: 1fr; }
 }
 @media (max-width: 480px) {
-  /* five games on a phone: icons only, and search shares the row with the view tabs */
-  .game-btn, .game-btn:not(.active) { padding: 3px 5px; }
-  .game-btn span { display: none; }
+  /* tighter header so the game menu and view tabs fit on one phone row */
+  .game-trigger { padding: 6px 8px 6px 4px; gap: 4px; }
+  .game-caret { margin-left: 0; }
+  .game-menu { min-width: 0; width: max-content; max-width: calc(100vw - 100px); }
+  .game-btn span { white-space: normal; }
   .view-tabs { margin-left: 0; }
   .view-tabs a { padding: 8px 7px; }
   .global-search { flex: 1 1 130px; width: auto; }
@@ -603,7 +611,7 @@ body { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 #leaflet-map { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 #leaflet-map .leaflet-control-zoom a, #leaflet-map .fit-btn { width: 40px; height: 40px; line-height: 40px; font-size: 20px; }
 @media (pointer: coarse) {
-  .tab, .cat-row, .ver-btn, .game-btn, .view-tabs a { min-height: 36px; }
+  .tab, .cat-row, .ver-btn, .game-trigger, .game-btn, .view-tabs a { min-height: 36px; }
   .icon-btn { width: 38px; height: 38px; }
   .sidebar-edge-toggle { width: 28px; height: 60px; }
   #leaflet-map.z-far .mk.cat-gym { transform: scale(.85); }

@@ -129,7 +129,7 @@
       d._indexed = true;
     }
     document.body.dataset.game = game;
-    document.querySelectorAll(".game-btn").forEach((b) => b.classList.toggle("active", b.dataset.game === game));
+    syncGameSwitch(game);
     document.title = `PokéAtlas · ${PX.GAMES[game].label}`;
     localStorage.setItem("pokeatlas_last_game", game);
     PX.closeDrawer();
@@ -139,6 +139,75 @@
     PX.guideView && PX.guideView.onGameLoaded();
     PX.typesView && PX.typesView.onGameLoaded();
     hideLoading();
+  }
+
+  function syncGameSwitch(game) {
+    const trigger = $("game-trigger");
+    document.querySelectorAll(".game-btn").forEach((b) => {
+      const on = b.dataset.game === game;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-checked", String(on));
+      if (!on) return;
+      trigger.querySelector("img").src = b.querySelector("img").src;
+      trigger.querySelector("b").textContent = PX.GAMES[game].short;
+      trigger.querySelector("small").textContent = b.querySelector("small").textContent;
+      trigger.title = PX.GAMES[game].label;
+      trigger.setAttribute("aria-label", `Choose game, current: ${PX.GAMES[game].label}`);
+    });
+  }
+
+  function bindGameMenu() {
+    const trigger = $("game-trigger");
+    const menu = $("game-menu");
+    const items = [...menu.querySelectorAll(".game-btn")];
+    const isOpen = () => !menu.classList.contains("hidden");
+    const setOpen = (open) => {
+      menu.classList.toggle("hidden", !open);
+      trigger.setAttribute("aria-expanded", String(open));
+    };
+    const openAt = (item) => {
+      setOpen(true);
+      (item || items.find((b) => b.classList.contains("active")) || items[0]).focus();
+    };
+
+    trigger.addEventListener("click", () => (isOpen() ? setOpen(false) : openAt()));
+    trigger.addEventListener("keydown", (e) => {
+      if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+      e.preventDefault();
+      openAt();
+    });
+    menu.addEventListener("keydown", (e) => {
+      const i = items.indexOf(document.activeElement);
+      const next = {
+        ArrowDown: items[(i + 1) % items.length],
+        ArrowUp: items[(i - 1 + items.length) % items.length],
+        Home: items[0],
+        End: items[items.length - 1],
+      }[e.key];
+      if (next) {
+        e.preventDefault();
+        next.focus();
+      } else if (e.key === "Escape") {
+        // keep the global Escape handler from also closing the detail drawer
+        e.stopPropagation();
+        setOpen(false);
+        trigger.focus();
+      }
+    });
+    items.forEach((b) =>
+      b.addEventListener("click", () => {
+        setOpen(false);
+        trigger.focus();
+        location.hash = `#/${b.dataset.game}/${PX.state.view || "map"}`;
+      })
+    );
+    // capture phase: the map swallows some pointer events before they bubble
+    document.addEventListener("pointerdown", (e) => {
+      if (isOpen() && !e.target.closest(".game-switch")) setOpen(false);
+    }, true);
+    menu.addEventListener("focusout", (e) => {
+      if (e.relatedTarget && !e.relatedTarget.closest(".game-switch")) setOpen(false);
+    });
   }
 
   function parseHash() {
@@ -306,12 +375,7 @@
   }
 
   function bind() {
-    document.querySelectorAll(".game-btn").forEach((b) =>
-      b.addEventListener("click", () => {
-        const view = PX.state.view || "map";
-        location.hash = `#/${b.dataset.game}/${view === "dex" || view === "guide" ? view : view}`;
-      })
-    );
+    bindGameMenu();
     $("btn-close-drawer").addEventListener("click", PX.closeDrawer);
     $("btn-menu").addEventListener("click", toggleSidebar);
     $("btn-sidebar-toggle")?.addEventListener("click", toggleSidebar);
