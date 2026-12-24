@@ -7,7 +7,7 @@
   <meta name="description" content="Interactive maps, walkthroughs, Pokédex, team builder and type chart for Pokémon FireRed, LeafGreen, Emerald, HeartGold, SoulSilver, Let's Go Pikachu/Eevee, Sword, and Scarlet." />
   <link rel="icon" href="assets/sprites/items/pokeball.png?v=42" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" crossorigin="" onerror="this.onerror=null;this.href='https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'" />
-  <link rel="stylesheet" href="styles.css?v=55" />
+  <link rel="stylesheet" href="styles.css?v=56" />
   <link rel="preload" as="script" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js" crossorigin="" />
   <script>
     (function () {
@@ -18,7 +18,7 @@
         if (!/^(frlg|emerald|hgss|lgpe|sword|sv)$/.test(g)) g = "frlg";
       }
       var v = h[1] || "map";
-      var files = v === "guide" || v === "team" ? ["map", "dex", "guide"] : ["map", "dex"];
+      var files = v === "map" || v === "guide" || v === "team" ? ["map", "dex", "guide"] : ["map", "dex"];
       var dv = g === "frlg" ? "38" : g === "lgpe" ? "52" : g === "sword" || g === "sv" ? "2" : "40";
       for (var i = 0; i < files.length; i++) {
         var l = document.createElement("link");
@@ -90,49 +90,58 @@
     <!-- ===== MAP VIEW ===== -->
     <section id="view-map" class="view">
       <aside id="sidebar">
-        <div class="panel-section">
-          <label class="section-label" for="layer-select">Map</label>
-          <select id="layer-select" class="select-input"></select>
-          <div id="quick-jumps" class="quick-jumps"></div>
+        <div class="sidebar-tabs" role="tablist" aria-label="Sidebar panel">
+          <button class="side-tab active" id="tab-side-guide" data-side-tab="guide" type="button" role="tab" aria-selected="true" aria-controls="sidebar-pane-guide">📜 Walkthrough</button>
+          <button class="side-tab" id="tab-side-filters" data-side-tab="filters" type="button" role="tab" aria-selected="false" aria-controls="sidebar-pane-filters">🎛️ Map &amp; Filters</button>
         </div>
 
-        <div class="panel-section version-section" id="version-section">
-          <span class="section-label">Version</span>
-          <div class="version-toggle" role="group" aria-label="Game Version">
-            <button class="ver-btn" data-ver="BOTH">Both</button>
-            <button class="ver-btn fr" data-ver="FR">FireRed</button>
-            <button class="ver-btn lg" data-ver="LG">LeafGreen</button>
-          </div>
-        </div>
+        <div id="sidebar-pane-guide" class="sidebar-pane sidebar-guide" role="tabpanel" aria-labelledby="tab-side-guide"></div>
 
-        <div class="panel-section progress-section">
-          <div class="progress-header">
-            <span class="section-label">Progress</span>
-            <span id="progress-text" class="progress-count">0 / 0</span>
+        <div id="sidebar-pane-filters" class="sidebar-pane sidebar-filters hidden" role="tabpanel" aria-labelledby="tab-side-filters">
+          <div class="panel-section">
+            <label class="section-label" for="layer-select">Map</label>
+            <select id="layer-select" class="select-input"></select>
+            <div id="quick-jumps" class="quick-jumps"></div>
           </div>
-          <div class="progress-bar-track"><div id="progress-bar-fill" class="progress-bar-fill"></div></div>
-          <div class="progress-controls">
-            <label class="checkbox-label"><input type="checkbox" id="chk-hide-found" /><span>Hide found</span></label>
-            <label class="checkbox-label"><input type="checkbox" id="chk-show-labels" checked /><span>Area labels</span></label>
-            <label class="checkbox-label"><input type="checkbox" id="chk-zones" checked /><span>Encounter areas</span></label>
-          </div>
-        </div>
 
-        <div class="panel-section categories-section">
-          <div class="section-header-row">
-            <span class="section-label">Categories</span>
-            <div class="mini-actions">
-              <button id="btn-show-all" class="link-btn">All</button><span>·</span><button id="btn-hide-all" class="link-btn">None</button>
+          <div class="panel-section version-section" id="version-section">
+            <span class="section-label">Version</span>
+            <div class="version-toggle" role="group" aria-label="Game Version">
+              <button class="ver-btn" data-ver="BOTH">Both</button>
+              <button class="ver-btn fr" data-ver="FR">FireRed</button>
+              <button class="ver-btn lg" data-ver="LG">LeafGreen</button>
             </div>
           </div>
-          <div id="category-list" class="category-list"></div>
-        </div>
 
-        <div class="sidebar-footer">
-          <button id="btn-export-progress" class="secondary-btn" title="Export progress JSON">⬇ Export</button>
-          <button id="btn-import-progress" class="secondary-btn" title="Import progress JSON">⬆ Import</button>
-          <button id="btn-reset-progress" class="danger-btn" title="Reset found markers for this game">Reset</button>
-          <input id="import-file-input" type="file" accept="application/json" class="hidden" />
+          <div class="panel-section progress-section">
+            <div class="progress-header">
+              <span class="section-label">Progress</span>
+              <span id="progress-text" class="progress-count">0 / 0</span>
+            </div>
+            <div class="progress-bar-track"><div id="progress-bar-fill" class="progress-bar-fill"></div></div>
+            <div class="progress-controls">
+              <label class="checkbox-label"><input type="checkbox" id="chk-hide-found" /><span>Hide found</span></label>
+              <label class="checkbox-label"><input type="checkbox" id="chk-show-labels" checked /><span>Area labels</span></label>
+              <label class="checkbox-label"><input type="checkbox" id="chk-zones" checked /><span>Encounter areas</span></label>
+            </div>
+          </div>
+
+          <div class="panel-section categories-section">
+            <div class="section-header-row">
+              <span class="section-label">Categories</span>
+              <div class="mini-actions">
+                <button id="btn-show-all" class="link-btn">All</button><span>·</span><button id="btn-hide-all" class="link-btn">None</button>
+              </div>
+            </div>
+            <div id="category-list" class="category-list"></div>
+          </div>
+
+          <div class="sidebar-footer">
+            <button id="btn-export-progress" class="secondary-btn" title="Export progress JSON">⬇ Export</button>
+            <button id="btn-import-progress" class="secondary-btn" title="Import progress JSON">⬆ Import</button>
+            <button id="btn-reset-progress" class="danger-btn" title="Reset found markers for this game">Reset</button>
+            <input id="import-file-input" type="file" accept="application/json" class="hidden" />
+          </div>
         </div>
       </aside>
 
@@ -143,8 +152,14 @@
             <polyline points="10 3.5 5.5 8 10 12.5" />
           </svg>
         </button>
+        <div class="map-hud-tl">
+          <label class="map-layer-hud" title="Switch map layer">
+            <span class="map-layer-icon" aria-hidden="true">🗺️</span>
+            <select id="map-layer-select" class="map-layer-select" aria-label="Switch map layer"></select>
+          </label>
+          <button id="btn-back-camera" class="floating-back-btn hidden" title="Back to previous location">← Back</button>
+        </div>
         <div id="hud-zone-pill" class="hud-pill hidden"><span id="hud-zone-name"></span><span class="hud-hint">click for wild Pokémon</span></div>
-        <button id="btn-back-camera" class="floating-back-btn hidden" title="Back to previous location">← Back</button>
         <div id="hud-coords" class="hud-coords"></div>
       </main>
     </section>
@@ -221,12 +236,12 @@
     }, 12000);
   </script>
 
-  <script src="js/util.js?v=56"></script>
-  <script src="js/mapview.js?v=52"></script>
+  <script src="js/util.js?v=57"></script>
+  <script src="js/mapview.js?v=53"></script>
   <script src="js/dexview.js?v=50"></script>
   <script src="js/teamview.js?v=50"></script>
   <script src="js/typesview.js?v=47"></script>
-  <script src="js/guideview.js?v=49"></script>
-  <script src="js/app.js?v=51"></script>
+  <script src="js/guideview.js?v=50"></script>
+  <script src="js/app.js?v=52"></script>
 </body>
 </html>

@@ -29,6 +29,7 @@
     showLabels: true,
     showZones: true,
     sidebarCollapsed: false,
+    sidebarTab: "guide",
   };
 
   PX.CATEGORIES = {
@@ -390,6 +391,7 @@
       PX.state.showZones = prefs.showZones !== false;
       PX.state.ver = prefs.ver || "BOTH";
       PX.state.sidebarCollapsed = !!prefs.sidebarCollapsed;
+      PX.state.sidebarTab = prefs.sidebarTab === "filters" ? "filters" : "guide";
     } catch (_) {}
   };
   PX.saveProgress = () => {
@@ -412,6 +414,7 @@
           showZones: PX.state.showZones,
           ver: PX.state.ver,
           sidebarCollapsed: PX.state.sidebarCollapsed,
+          sidebarTab: PX.state.sidebarTab,
         })
       );
     } catch (_) {}

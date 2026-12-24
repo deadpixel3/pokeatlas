@@ -411,10 +411,12 @@
 
   // ---------------- Sidebar ----------------
   function bindSidebar() {
-    $("layer-select").addEventListener("change", (e) => {
+    const onLayerPick = (e) => {
       pushHistory();
       MV.loadLayer(e.target.value, true);
-    });
+    };
+    $("layer-select").addEventListener("change", onLayerPick);
+    $("map-layer-select")?.addEventListener("change", onLayerPick);
     $("version-section").addEventListener("click", (e) => {
       const b = e.target.closest(".ver-btn");
       if (!b) return;
@@ -473,6 +475,7 @@
         PX.saveProgress();
         renderMarkers();
         updateProgress();
+        PX.guideView && PX.guideView.syncFound();
         PX.toast(`Imported ${arr.length} found markers for ${PX.GAMES[game].label}`);
       } catch (err) {
         PX.toast("Could not read that file");
@@ -485,10 +488,12 @@
       PX.saveProgress();
       renderMarkers();
       updateProgress();
+      PX.guideView && PX.guideView.syncFound();
     });
-    document.addEventListener("px:progress", () => {
+    document.addEventListener("px:progress", (e) => {
       updateProgress();
       renderCategories();
+      if (e.detail && e.detail.id) refreshMarker(e.detail.id);
     });
     document.addEventListener("px:drawerclose", () => {
       MV.selectedId = null;
@@ -516,9 +521,10 @@
 
   function populateLayerSelect() {
     const sel = $("layer-select");
+    const hudSel = $("map-layer-select");
     const groups = {};
     for (const L of data().layers) (groups[L.group || "Maps"] = groups[L.group || "Maps"] || []).push(L);
-    sel.innerHTML = Object.entries(groups)
+    const optionsHtml = Object.entries(groups)
       .map(([g, ls]) => {
         const sorted = g === "Overworld" ? ls : [...ls].sort((a, b) => a.name.localeCompare(b.name));
         return `<optgroup label="${esc(g)}">${sorted
@@ -529,6 +535,18 @@
           .join("")}</optgroup>`;
       })
       .join("");
+    sel.innerHTML = optionsHtml;
+    if (hudSel) {
+      const hudOpts = Object.entries(groups)
+        .map(([g, ls]) => {
+          const sorted = g === "Overworld" ? ls : [...ls].sort((a, b) => a.name.localeCompare(b.name));
+          const inner = sorted.map((L) => `<option value="${L.id}">${esc(L.name)}</option>`).join("");
+          return Object.keys(groups).length > 1 ? `<optgroup label="${esc(g)}">${inner}</optgroup>` : inner;
+        })
+        .join("");
+      hudSel.innerHTML = hudOpts;
+      hudSel.closest(".map-layer-hud")?.classList.toggle("hidden", data().layers.length <= 1);
+    }
     // quick jumps
     const qj = data().quickJumps || [];
     $("quick-jumps").innerHTML = qj.length
@@ -605,6 +623,7 @@
     if (MV._defMaxZoom == null) MV._defMaxZoom = MV.map.getMaxZoom();
     MV.map.setMaxZoom(L_.maxZoom ?? MV._defMaxZoom);
     $("layer-select").value = L_.id;
+    if ($("map-layer-select")) $("map-layer-select").value = L_.id;
     if (MV.baseLayer) MV.map.removeLayer(MV.baseLayer);
     const bounds = L.latLngBounds(ll(0, 0), ll(L_.width, L_.height));
     const dv = PX.GAMES[PX.state.game]?.dataVer;

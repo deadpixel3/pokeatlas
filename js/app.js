@@ -109,7 +109,7 @@
   }
 
   async function loadGame(game, view) {
-    const needsGuide = view === "guide" || view === "team";
+    const needsGuide = view === "map" || view === "guide" || view === "team";
     const required = needsGuide ? ["map", "dex", "guide"] : ["map", "dex"];
     const d0 = window.GAME_DATA && window.GAME_DATA[game];
     const missingAny = !window.L || required.some((f) => !(d0 && d0[f]));
@@ -249,13 +249,14 @@
       if (!["map", "guide", "dex", "team", "types"].includes(view)) view = "map";
       if (PX.state.game !== game) {
         await loadGame(game, view);
-      } else if ((view === "guide" || view === "team") && !(PX.state.data && PX.state.data.guide)) {
+      } else if ((view === "map" || view === "guide" || view === "team") && !(PX.state.data && PX.state.data.guide)) {
         showLoading(`Loading ${PX.GAMES[game].short} walkthrough…`);
         await ensureDataFile(game, "guide");
         hideLoading();
       }
       setView(view);
       if (view === "map") {
+        PX.guideView && PX.guideView.syncSidebar();
         const m = params.get("m");
         const z = params.get("z");
         if (m) PX.mapView.selectMarker(m, true);
@@ -375,11 +376,32 @@
     }
   }
 
+  function syncSidebarTabUI() {
+    const tab = PX.state.sidebarTab === "filters" ? "filters" : "guide";
+    document.querySelectorAll(".side-tab[data-side-tab]").forEach((b) => {
+      const on = b.dataset.sideTab === tab;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-selected", String(on));
+    });
+    $("sidebar-pane-guide")?.classList.toggle("hidden", tab !== "guide");
+    $("sidebar-pane-filters")?.classList.toggle("hidden", tab !== "filters");
+  }
+
+  function setSidebarTab(tab) {
+    PX.state.sidebarTab = tab === "filters" ? "filters" : "guide";
+    PX.savePrefs();
+    syncSidebarTabUI();
+    if (PX.state.sidebarTab === "guide" && PX.guideView) PX.guideView.syncSidebar();
+  }
+
   function bind() {
     bindGameMenu();
     $("btn-close-drawer").addEventListener("click", PX.closeDrawer);
     $("btn-menu").addEventListener("click", toggleSidebar);
     $("btn-sidebar-toggle")?.addEventListener("click", toggleSidebar);
+    document.querySelectorAll(".side-tab[data-side-tab]").forEach((b) =>
+      b.addEventListener("click", () => setSidebarTab(b.dataset.sideTab))
+    );
     mobileMq.addEventListener?.("change", syncSidebarUI);
     const si = $("search-input");
     si.addEventListener("input", () => runSearch(si.value));
@@ -394,7 +416,11 @@
     });
     document.addEventListener("click", (e) => {
       if (!e.target.closest(".global-search")) $("search-results").classList.add("hidden");
-      if (mobileMq.matches && document.body.classList.contains("sidebar-open") && e.target.closest("#leaflet-map")) {
+      if (
+        mobileMq.matches &&
+        document.body.classList.contains("sidebar-open") &&
+        (e.target.closest("#leaflet-map") || e.target.closest("#sidebar .map-link, #sidebar .qj-btn"))
+      ) {
         document.body.classList.remove("sidebar-open");
         syncSidebarUI();
       }
@@ -429,6 +455,7 @@
 
   PX.loadProgress();
   syncSidebarUI();
+  syncSidebarTabUI();
   bind();
   route();
 })();
