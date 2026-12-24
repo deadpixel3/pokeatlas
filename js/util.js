@@ -6,13 +6,13 @@
   PX.BUILD = ((document.currentScript && document.currentScript.src.match(/[?&]v=([^&]+)/)) || [])[1] || "0";
 
   PX.GAMES = {
-    frlg: { id: "frlg", label: "FireRed & LeafGreen", short: "FRLG", files: ["map", "dex", "guide"], dataVer: "38", accent: "#f97316", gen: 3 },
-    emerald: { id: "emerald", label: "Emerald", short: "Emerald", files: ["map", "dex", "guide"], dataVer: "40", accent: "#10b981", gen: 3 },
-    hgss: { id: "hgss", label: "HeartGold & SoulSilver", short: "HGSS", files: ["map", "dex", "guide"], dataVer: "40", accent: "#eab308", gen: 4 },
+    frlg: { id: "frlg", label: "FireRed & LeafGreen", short: "FRLG", files: ["map", "dex", "guide"], dataVer: "39", accent: "#f97316", gen: 3 },
+    emerald: { id: "emerald", label: "Emerald", short: "Emerald", files: ["map", "dex", "guide"], dataVer: "41", accent: "#10b981", gen: 3 },
+    hgss: { id: "hgss", label: "HeartGold & SoulSilver", short: "HGSS", files: ["map", "dex", "guide"], dataVer: "41", accent: "#eab308", gen: 4 },
     lgpe: { id: "lgpe", label: "Let's Go, Pikachu! & Eevee!", short: "LGPE", files: ["map", "dex", "guide"], dataVer: "53", accent: "#facc15", gen: 7 },
-    sword: { id: "sword", label: "Sword", short: "Sword", files: ["map", "dex", "guide"], dataVer: "2", accent: "#22a7e0", gen: 8, openWorld: true,
+    sword: { id: "sword", label: "Sword", short: "Sword", files: ["map", "dex", "guide"], dataVer: "3", accent: "#22a7e0", gen: 8, openWorld: true,
       catLabels: { tm: "TMs & TRs", pokemon: "Fixed, Gift & Legendary Pokémon", location: "Fly Points & Entrances" } },
-    sv: { id: "sv", label: "Scarlet", short: "Scarlet", files: ["map", "dex", "guide"], dataVer: "2", accent: "#e0483e", gen: 9, openWorld: true,
+    sv: { id: "sv", label: "Scarlet", short: "Scarlet", files: ["map", "dex", "guide"], dataVer: "3", accent: "#e0483e", gen: 9, openWorld: true,
       catLabels: { tm: "TMs", pokemon: "Fixed & Legendary Pokémon", location: "Fly Points & Stakes" } },
   };
 

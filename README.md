@@ -88,7 +88,6 @@ Sword is rendered from the Switch 3D field models and read from the game's own d
 .venv/bin/python scripts/sword/build_dex.py         # Pokédex, icons
 .venv/bin/python scripts/sword/build_sword_data.py  # markers, encounters, dens
 .venv/bin/python scripts/finalize_data.py sword     # map tiles, always after build_sword_data.py
-.venv/bin/python scripts/sword/build_guide.py       # walkthrough, checked against the map
 ```
 
 Then wrap the data and cut the map tiles (add a game name, such as `sv`, to do just that one):
@@ -96,7 +95,10 @@ Then wrap the data and cut the map tiles (add a game name, such as `sv`, to do j
 .venv/bin/python scripts/finalize_data.py
 ```
 
-The walkthroughs are hand-written in `assets/data/<game>/guide.js` (for Sword, in `scripts/sword/build_guide.py`).
+The walkthroughs are hand-written in `assets/data/<game>/guide.js`. After editing one, check its links, areas and Pokémon against the map and the Pokédex (add a game name to check just that one):
+```bash
+python3 scripts/check_guides.py
+```
 
 After changing JS or CSS, bump the `?v=` number in `index.html` so browsers fetch the new files.
 

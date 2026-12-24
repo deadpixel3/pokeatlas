@@ -179,6 +179,9 @@
             .join("")}</div>`
         : "";
 
+    // a callout with `after: n` sits under step n (0 = above the steps); one without it goes below them all
+    const calloutsAfter = (sec, n) => calloutsHtml((sec.callouts || []).filter((co) => co.after === n));
+
     const renderWalkthroughBody = (doneInputHtml) => {
       const tipsBlock = (ch.tips || []).length
         ? `<div class="tips">${ch.tips.map((t) => `<div class="tip">💡 ${PX.md(t)}</div>`).join("")}</div>`
@@ -194,8 +197,9 @@
             return `<div class="card guide-sec">
               <div class="guide-sec-head"><h3>${esc(sec.title)}</h3>${mapJump}</div>
               ${sec.intro ? `<p class="sec-intro">${PX.md(sec.intro)}</p>` : ""}
-              ${(sec.steps || []).length ? `<ol class="steps">${sec.steps.map((s) => `<li>${PX.md(s)}</li>`).join("")}</ol>` : ""}
-              ${calloutsHtml(sec.callouts)}
+              ${calloutsAfter(sec, 0)}
+              ${(sec.steps || []).length ? `<ol class="steps">${sec.steps.map((s, i) => `<li>${PX.md(s)}${calloutsAfter(sec, i + 1)}</li>`).join("")}</ol>` : ""}
+              ${calloutsHtml((sec.callouts || []).filter((co) => co.after == null))}
             </div>`;
           })
           .join("");
