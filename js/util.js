@@ -9,7 +9,7 @@
     frlg: { id: "frlg", label: "FireRed & LeafGreen", short: "FRLG", files: ["map", "dex", "guide"], dataVer: "38", accent: "#f97316", gen: 3 },
     emerald: { id: "emerald", label: "Emerald", short: "Emerald", files: ["map", "dex", "guide"], dataVer: "40", accent: "#10b981", gen: 3 },
     hgss: { id: "hgss", label: "HeartGold & SoulSilver", short: "HGSS", files: ["map", "dex", "guide"], dataVer: "40", accent: "#eab308", gen: 4 },
-    lgpe: { id: "lgpe", label: "Let's Go, Pikachu! & Eevee!", short: "LGPE", files: ["map", "dex", "guide"], dataVer: "52", accent: "#facc15", gen: 7 },
+    lgpe: { id: "lgpe", label: "Let's Go, Pikachu! & Eevee!", short: "LGPE", files: ["map", "dex", "guide"], dataVer: "53", accent: "#facc15", gen: 7 },
     sword: { id: "sword", label: "Sword", short: "Sword", files: ["map", "dex", "guide"], dataVer: "2", accent: "#22a7e0", gen: 8, openWorld: true,
       catLabels: { tm: "TMs & TRs", pokemon: "Fixed, Gift & Legendary Pokémon", location: "Fly Points & Entrances" } },
     sv: { id: "sv", label: "Scarlet", short: "Scarlet", files: ["map", "dex", "guide"], dataVer: "2", accent: "#e0483e", gen: 9, openWorld: true,
@@ -82,7 +82,17 @@
   PX.$ = (id) => document.getElementById(id);
   PX.esc = (s) =>
     String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  PX.md = (s) => PX.esc(s).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/\*(.+?)\*/g, "<em>$1</em>");
+  PX.md = (s) =>
+    PX.esc(s)
+      .replace(/\[\[([^|\]]+)\|(zone|marker|dex):([^\]]+)\]\]/g, (_, label, kind, target) => {
+        if (kind === "zone") return `<a href="#" class="inline-link map-link" data-zone="${target}">📍 ${label}</a>`;
+        if (kind === "marker") return `<a href="#" class="inline-link map-link" data-marker="${target}">🗺️ ${label}</a>`;
+        return `<a href="#" class="inline-link dex-link" data-species="${target}">${label}</a>`;
+      })
+      .replace(/`([^`]+)`/g, "<code>$1</code>")
+      .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+      .replace(/\*(.+?)\*/g, "<em>$1</em>")
+      .replace(/\n/g, "<br>");
   PX.norm = (s) =>
     String(s || "").toLowerCase().replace(/♀/g, "f").replace(/♂/g, "m").replace(/é/g, "e").replace(/[^a-z0-9]/g, "");
   PX.slug = (s) => String(s || "").toLowerCase().replace(/é/g, "e").replace(/[^a-z0-9]/g, "");

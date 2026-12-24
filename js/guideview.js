@@ -159,6 +159,58 @@
     const trainerRow = (m) =>
       `<details class="trainer-det"><summary><input type="checkbox" class="found-chk" data-id="${esc(m.id)}" ${PX.isFound(m.id) ? "checked" : ""}/> <span class="tr-name">${esc(m.title)}</span> <span class="mon-mini">${(m.party || []).map((x) => PX.pokeIcon(x.species, "poke-icon sm")).join("")}</span></summary>${PX.partyHtml(m.party)}<a href="#" class="map-link small" data-marker="${esc(m.id)}">Show on map →</a></details>`;
 
+    const CALLOUT_META = {
+      warn: { icon: "⚠️", label: "Warning" },
+      missable: { icon: "❗", label: "Missable" },
+      puzzle: { icon: "🧩", label: "Puzzle" },
+      boss: { icon: "⚔️", label: "Battle Strategy" },
+      tip: { icon: "💡", label: "Tip" },
+    };
+
+    const calloutsHtml = (list) =>
+      list && list.length
+        ? `<div class="callouts">${list
+            .map((co) => {
+              const kind = CALLOUT_META[co.kind] ? co.kind : "tip";
+              const meta = CALLOUT_META[kind];
+              const lbl = co.label || meta.label;
+              return `<div class="callout callout-${kind}"><div class="callout-head">${meta.icon} <span>${esc(lbl)}</span></div><div class="callout-body">${PX.md(co.text || "")}</div></div>`;
+            })
+            .join("")}</div>`
+        : "";
+
+    const renderWalkthroughBody = (doneInputHtml) => {
+      const tipsBlock = (ch.tips || []).length
+        ? `<div class="tips">${ch.tips.map((t) => `<div class="tip">💡 ${PX.md(t)}</div>`).join("")}</div>`
+        : "";
+      if (ch.sections && ch.sections.length) {
+        const secs = ch.sections
+          .map((sec) => {
+            const mapJump = sec.marker
+              ? `<a href="#" class="sec-map-btn map-link" data-marker="${esc(sec.marker)}" title="Show on map">🗺️ Map</a>`
+              : sec.zone && d.zonesById[sec.zone]
+              ? `<a href="#" class="sec-map-btn map-link" data-zone="${esc(sec.zone)}" title="Show ${esc(d.zonesById[sec.zone].name)} on map">📍 Map</a>`
+              : "";
+            return `<div class="card guide-sec">
+              <div class="guide-sec-head"><h3>${esc(sec.title)}</h3>${mapJump}</div>
+              ${sec.intro ? `<p class="sec-intro">${PX.md(sec.intro)}</p>` : ""}
+              ${(sec.steps || []).length ? `<ol class="steps">${sec.steps.map((s) => `<li>${PX.md(s)}</li>`).join("")}</ol>` : ""}
+              ${calloutsHtml(sec.callouts)}
+            </div>`;
+          })
+          .join("");
+        return `<div class="guide-sections">${secs}</div>
+          ${tipsBlock ? `<div class="card sg-tips-card"><h3>💡 Chapter Notes</h3>${tipsBlock}</div>` : ""}
+          <div class="card done-card"><label class="checkbox-label done-toggle">${doneInputHtml} <span>Mark chapter complete</span></label></div>`;
+      }
+      return `<div class="card sg-steps-card">
+        <h3>Steps</h3>
+        <ol class="steps">${(ch.steps || []).map((s) => `<li>${PX.md(s)}</li>`).join("")}</ol>
+        ${tipsBlock}
+        <label class="checkbox-label done-toggle">${doneInputHtml} <span>Mark chapter complete</span></label>
+      </div>`;
+    };
+
     return {
       ch,
       d,
@@ -176,6 +228,7 @@
       giftRow,
       shopRow,
       trainerRow,
+      renderWalkthroughBody,
       prev: chs[idx - 1],
       next: chs[idx + 1],
     };
@@ -280,7 +333,7 @@
     }
     const idx = resolveChapterIndex(chs, id);
     const m = buildChapterData(chs, idx);
-    const { ch, d, areas, done, items, trainers, gifts, shops, catchList, bossCards, recHtml, itemRow, catchRow, giftRow, shopRow, trainerRow, prev, next } = m;
+    const { ch, d, areas, done, items, trainers, gifts, shops, catchList, bossCards, recHtml, itemRow, catchRow, giftRow, shopRow, trainerRow, renderWalkthroughBody, prev, next } = m;
     GV.current = ch.id;
     saveCurrent(ch.id);
     GV._sidebarRendered = `${PX.state.game}:${ch.id}`;
@@ -312,12 +365,7 @@
           ${areas.length ? `<div class="area-chips">${areas.map((z) => `<a href="#" class="area-chip map-link" data-zone="${esc(z)}">📍 ${esc(d.zonesById[z].name)}</a>`).join("")}</div>` : ""}
         </div>
         ${idx === 0 && g.intro ? `<details class="card sg-det"><summary><span>📖 About this walkthrough</span></summary><div class="sg-det-body intro small">${PX.md(g.intro)}</div></details>` : ""}
-        <div class="card sg-steps-card">
-          <h3>Steps</h3>
-          <ol class="steps">${(ch.steps || []).map((s) => `<li>${PX.md(s)}</li>`).join("")}</ol>
-          ${(ch.tips || []).length ? `<div class="tips">${ch.tips.map((t) => `<div class="tip">💡 ${PX.md(t)}</div>`).join("")}</div>` : ""}
-          <label class="checkbox-label done-toggle"><input type="checkbox" class="sg-ch-done" ${done.has(ch.id) ? "checked" : ""}/> <span>Mark chapter complete</span></label>
-        </div>
+        ${renderWalkthroughBody(`<input type="checkbox" class="sg-ch-done" ${done.has(ch.id) ? "checked" : ""}/>`)}
         ${bossCards}
         ${recHtml}
         ${catchList.length ? `<details class="card sg-det"><summary><span>🌿 Wild Pokémon here</span><small class="muted">${catchList.length}</small></summary><div class="sg-det-body"><div class="catch-list">${catchList.map(catchRow).join("")}</div></div></details>` : ""}
@@ -397,7 +445,7 @@
     const chs = allChapters();
     const idx = resolveChapterIndex(chs, id);
     const m = buildChapterData(chs, idx);
-    const { ch, d, areas, done, items, trainers, gifts, shops, catchList, bossCards, recHtml, itemRow, catchRow, giftRow, shopRow, trainerRow, prev, next } = m;
+    const { ch, d, areas, done, items, trainers, gifts, shops, catchList, bossCards, recHtml, itemRow, catchRow, giftRow, shopRow, trainerRow, renderWalkthroughBody, prev, next } = m;
     GV.current = ch.id;
     saveCurrent(ch.id);
     renderSide();
@@ -417,10 +465,7 @@
         ${idx === 0 && g.intro ? `<div class="card intro">${PX.md(g.intro)}</div>` : ""}
         <div class="guide-cols">
           <div class="guide-col-main">
-            <div class="card"><h3>Steps</h3><ol class="steps">${(ch.steps || []).map((s) => `<li>${PX.md(s)}</li>`).join("")}</ol>
-              ${(ch.tips || []).length ? `<div class="tips">${ch.tips.map((t) => `<div class="tip">💡 ${PX.md(t)}</div>`).join("")}</div>` : ""}
-              <label class="checkbox-label done-toggle"><input type="checkbox" id="chk-ch-done" ${done.has(ch.id) ? "checked" : ""}/> <span>Mark chapter complete</span></label>
-            </div>
+            ${renderWalkthroughBody(`<input type="checkbox" id="chk-ch-done" ${done.has(ch.id) ? "checked" : ""}/>`)}
             ${bossCards}
             ${recHtml}
           </div>
