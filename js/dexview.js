@@ -108,13 +108,14 @@
     const byZone = new Map();
     for (const a of av) {
       const key = a.zoneName + "|" + a.method;
-      const cur = byZone.get(key) || { ...a, vers: new Set(), min: a.min, max: a.max, rate: 0, rateLabel: a.rateLabel || "", lure: !!a.lure };
+      const cur = byZone.get(key) || { ...a, vers: new Set(), min: a.min, max: a.max, rate: 0, rateLabel: a.rateLabel || "", lure: !!a.lure, when: a.when || "" };
       cur.vers.add(a.ver);
       cur.min = Math.min(cur.min, a.min);
       cur.max = Math.max(cur.max, a.max);
       cur.rate = Math.max(cur.rate, a.rate);
       if (a.rateLabel) cur.rateLabel = a.rateLabel;
       if (a.lure) cur.lure = true;
+      if (a.when && !cur.when) cur.when = a.when;
       byZone.set(key, cur);
     }
     const multiVer = (d.map.meta.versions || []).length > 1;
@@ -124,7 +125,7 @@
         .map(
           (a) => `<a href="#" class="loc-row map-link" data-zone="${esc(a.zoneId)}">
           <span class="loc-zone">📍 ${esc(a.zoneName)}</span>
-          <span class="loc-method">${PX.encLabel(a.method)}${a.lure && !String(a.method).startsWith("rare") ? ` <span class="lure-pill">🧪 Lure</span>` : ""}</span>
+          <span class="loc-method">${PX.encLabel(a.method)}${a.lure && !String(a.method).startsWith("rare") ? ` <span class="lure-pill">🧪 Lure</span>` : ""}${a.when ? ` <span class="enc-tag">${PX.state.game === "sword" ? "⛅" : "🕑"} ${esc(a.when)}</span>` : ""}</span>
           ${multiVer ? `<span class="ver-pills">${(d.map.meta.versions || []).map((v) => `<span class="ver-pill ${v.toLowerCase()} ${a.vers.has(v) ? "on" : "off"}">${v}</span>`).join("")}</span>` : ""}
           <span class="loc-lv">Lv. ${a.min === a.max ? a.min : a.min + "–" + a.max}</span>
           <span class="loc-rate">${esc(a.rateLabel || `${a.rate}%`)}</span></a>`

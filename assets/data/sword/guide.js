@@ -1,7 +1,7 @@
 window.GAME_DATA = window.GAME_DATA || {}; window.GAME_DATA["sword"] = window.GAME_DATA["sword"] || {};
 window.GAME_DATA["sword"].guide = {
   "title": "Pokémon Sword walkthrough",
-  "intro": "This walkthrough covers **Pokémon Sword** with both Expansion Pass areas. Chapters marked **DLC** are optional and stand where they fit your level. Every trainer team, item and shop comes from the game's own data. Areas, bosses and wild Pokémon link to the map.",
+  "intro": "This walkthrough covers **Pokémon Sword** (1.3.2) with both Expansion Pass areas, updated for **GameBanana mod #51340** (All Exclusives Added, Evolve without Trading + Alternatives, and Added Held Items). Chapters marked **DLC** are optional and stand where they fit your level. Every trainer team, item, shop and wild encounter table comes from the game and mod data. Areas, bosses and wild Pokémon link to the map.",
   "chapters": [
     {
       "id": "sw01",
@@ -666,7 +666,7 @@ window.GAME_DATA["sword"].guide = {
             {
               "kind": "missable",
               "label": "You only get one of them",
-              "text": "The other one cannot be had from Honey later. Choose by your first partner: Squirtle if you took Grookey or Scorbunny, Bulbasaur if you took Sobble.",
+              "text": "The other one cannot be had from Honey later (though with mod #51340, wild [[Bulbasaur|dex:Bulbasaur]] appear in [[Forest of Focus|zone:wr0203]] and wild [[Squirtle|dex:Squirtle]] appear at [[Challenge Beach|zone:wr0204]] and [[Loop Lagoon|zone:wr0208]]). Choose by your first partner: Squirtle if you took Grookey or Scorbunny, Bulbasaur if you took Sobble.",
               "after": 1
             }
           ]
@@ -686,7 +686,7 @@ window.GAME_DATA["sword"].guide = {
           "zone": "wr0209",
           "steps": [
             "East of the forest the land opens up. [[Tauros|dex:Tauros]], [[Miltank|dex:Miltank]], [[Scyther|dex:Scyther]] and [[Pinsir|dex:Pinsir]] are all found here at Lv. 13 to 18.",
-            "Take the [[Upgrade|marker:sw:item:wr0209_ItemNormal_0_1]] in the east (it evolves a traded Porygon) and **TR49 (Calm Mind)** [[in the middle|marker:sw:item:wr0209_ItemRare_0]].",
+            "Take the [[Upgrade|marker:sw:item:wr0209_ItemNormal_0_1]] in the east (with mod #51340, Porygon evolves by leveling up holding it, at Lv. 22, or by trade) and **TR49 (Calm Mind)** [[in the middle|marker:sw:item:wr0209_ItemRare_0]].",
             "[[Digging Pa|marker:sw:svc:rigel1_sub_event_009:wr0209]] buys Armorite Ore for Watts."
           ],
           "callouts": [
@@ -1247,7 +1247,7 @@ window.GAME_DATA["sword"].guide = {
             {
               "kind": "missable",
               "label": "This choice is final",
-              "text": "The **Tower of Darkness** makes a Fighting and Dark [[Urshifu|dex:Urshifu]], Single Strike Style, with one heavy blow that always lands a critical hit. The **Tower of Waters** makes a Fighting and Water one, Rapid Strike Style, with three quick hits. The other tower closes for good. Save before you go in.",
+              "text": "The **Tower of Darkness** makes a Fighting and Dark [[Urshifu|dex:Urshifu]], Single Strike Style, with one heavy blow that always lands a critical hit. The **Tower of Waters** makes a Fighting and Water one, Rapid Strike Style, with three quick hits. The other tower closes for good, though with mod #51340 wild [[Kubfu|dex:Kubfu]] ([[Fields of Honor|zone:wr0201]], fog) and both [[Urshifu|dex:Urshifu]] styles ([[Challenge Road|zone:wr0206]], fog) can still be caught later. Save before you go in.",
               "after": 1
             }
           ]
@@ -2049,7 +2049,7 @@ window.GAME_DATA["sword"].guide = {
             "Ride out from the beach near the dojo. The giant [[Wailord|dex:Wailord]] (Lv. 80) far out in the water is real, but you cannot catch it yet.",
             "The woman on the island with the stone arches weaves a **Galarica Cuff** [[from eight Galarica Twigs|marker:sw:svc:rigel1_sub_event_021:wr0221]]. Use it on a Galarian Slowpoke to get [[Galarian Slowbro|dex:Galarian Slowbro]]. The twigs lie on the ground everywhere on the island.",
             "**Lady Clear** on the small island east of the dojo [[resets base points|marker:sw:svc:rigel1_sub_event_018:wr0221]] for ten Armorite Ore.",
-            "Take the [[Dubious Disc|marker:sw:item:wr0221_ItemNormal_0]] in the southeast, a [[Rare Candy|marker:sw:item:wr0221_ItemNormal_0_1]] and **TR43 (Overheat)** in [[the southwest|marker:sw:item:wr0221_ItemRare_0]]. A Porygon2 that holds the Dubious Disc evolves when you trade it.",
+            "Take the [[Dubious Disc|marker:sw:item:wr0221_ItemNormal_0]] in the southeast, a [[Rare Candy|marker:sw:item:wr0221_ItemNormal_0_1]] and **TR43 (Overheat)** in [[the southwest|marker:sw:item:wr0221_ItemRare_0]]. With mod #51340, Porygon2 evolves by leveling up holding the Dubious Disc, at Lv. 44, or by trade.",
             "[[Ditto|dex:Ditto]] is common on the bigger island at Lv. 40 to 45. Bring one to the Nursery if you want Eggs of almost anything."
           ]
         },
@@ -2109,7 +2109,7 @@ window.GAME_DATA["sword"].guide = {
         },
         {
           "species": "Horsea",
-          "why": "Insular Sea. **Kingdra** needs the Dragon Scale and a trade."
+          "why": "Insular Sea. With mod #51340, Seadra evolves into **Kingdra** at Lv. 50, by leveling up holding a Dragon Scale, or by trade."
         }
       ],
       "unlocks": [
@@ -2923,7 +2923,7 @@ window.GAME_DATA["sword"].guide = {
             {
               "kind": "boss",
               "label": "Zacian, Lv. 70",
-              "text": "It wears the Crowned Sword, which makes it Fairy and Steel, and its Attack goes up when it enters. Only Fire and Ground are strong. Poison and Dragon moves do nothing. This is the only Zacian in the game, so save first. If you knock it out by accident, you can come back and try again."
+              "text": "It wears the Crowned Sword, which makes it Fairy and Steel, and its Attack goes up when it enters. Only Fire and Ground are strong. Poison and Dragon moves do nothing. Save first (if you knock it out by accident, you can come back and try again). With mod #51340, wild [[Zacian|dex:Zacian]] (holding Rusted Sword) and [[Zamazenta|dex:Zamazenta]] (holding Rusted Shield) also appear on [[Path to the Peak|zone:wr0308]] during snowstorm or fog."
             },
             {
               "kind": "tip",
@@ -3350,7 +3350,7 @@ window.GAME_DATA["sword"].guide = {
             {
               "kind": "missable",
               "label": "Glastrier or Spectrier",
-              "text": "Plant the seeds in the snow on **Snowslide Slope** for an Iceroot Carrot and **Glastrier**, or in the **Old Cemetery** for a Shaderoot Carrot and **Spectrier**. You get only one of them, and the choice cannot be undone. Save first.",
+              "text": "Plant the seeds in the snow on **Snowslide Slope** for an Iceroot Carrot and **Glastrier**, or in the **Old Cemetery** for a Shaderoot Carrot and **Spectrier**. The story choice cannot be undone, though with mod #51340 you can still catch wild [[Glastrier|dex:Glastrier]] ([[Snowslide Slope|zone:wr0306]], snowstorm) and [[Spectrier|dex:Spectrier]] ([[Old Cemetery|zone:wr0305]], fog) later. Save first.",
               "after": 0
             }
           ]
@@ -3525,7 +3525,7 @@ window.GAME_DATA["sword"].guide = {
             {
               "kind": "missable",
               "label": "One giant only",
-              "text": "Inside you do not light every dot. Copy one of the two patterns on the outer wall: the yellow side stands for **Regieleki**, the red side for **Regidrago**. After you say yes at the statue, the other one is gone for good."
+              "text": "Inside you do not light every dot. Copy one of the two patterns on the outer wall: the yellow side stands for **Regieleki**, the red side for **Regidrago**. After you say yes at the statue, the other temple encounter is gone, though with mod #51340 wild [[Regieleki|dex:Regieleki]] (thunderstorm) and [[Regidrago|dex:Regidrago]] (fog) both appear in [[Three-Point Pass|zone:wr0313]]."
             },
             {
               "kind": "boss",

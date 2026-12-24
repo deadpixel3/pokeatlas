@@ -106,27 +106,43 @@
       }
       return itemCache[n];
     };
-    const evoAt = (text, p) => {
-      const lv = /^Level (\d+)/.exec(text);
-      if (lv) return levelAt(+lv[1]);
-      if (/^Trade/.test(text)) return chapters.length; // needs a second game: never counts as available
-      if (/^Mega Evolve/.test(text)) return unlockAt(/Key Stone|Mega Stone/i);
+    const evoAtSingle = (text, p) => {
+      const t = text.trim();
+      if (/^Trade/.test(t)) return chapters.length; // needs a second game: never counts as available
+      if (/^Mega Evolve/.test(t)) return unlockAt(/Key Stone|Mega Stone/i);
+      const party = /^(?:Level (\d+)|Level up) with (.+?) in the party$/i.exec(t);
+      if (party) {
+        const reqLv = party[1] ? levelAt(+party[1]) : 0;
+        const mates = party[2].split(/\s+or\s+/).map((n) => first[PX.norm(n)]).filter((v) => v !== undefined);
+        return mates.length ? Math.max(reqLv, Math.min(...mates)) : chapters.length;
+      }
+      const lv = /^Level (\d+)/.exec(t);
+      const held = /holding (?:a |an )?(.+?)(?: \(.*)?$/.exec(t);
+      if (lv) {
+        let at = levelAt(+lv[1]);
+        if (open && held && !/upside down/i.test(held[1])) at = Math.max(at, itemAt(held[1]));
+        return at;
+      }
       let at = 0;
       if (open) {
-        if (/not possible|Gimmighoul Coins/.test(text)) return chapters.length; // 999 coins: a long hunt, never "by now"
-        const mvName = /(?:knowing|using) (.+?)(?: \d+ times| \(.*)?$/.exec(text);
+        if (/not possible|Gimmighoul Coins/.test(t)) return chapters.length; // 999 coins: a long hunt, never "by now"
+        const mvName = /(?:knowing|using) (.+?)(?: \d+ times| \(.*)?$/.exec(t);
         const learn = mvName && (p.learnset || []).find((x) => x[1] === mvName[1]);
         if (learn) return levelAt(learn[0]);
-        const held = /holding (?:a |an )?(.+?)(?: \(.*)?$/.exec(text);
         if (held) return itemAt(held[1]);
       }
-      const use = /^Use (.+?)(?: while holding (.+))?$/.exec(text);
+      const use = /^Use (.+?)(?: while holding (.+))?$/.exec(t);
       if (use) at = Math.max(itemAt(use[1]), use[2] ? itemAt(use[2]) : 0);
       else {
-        const stone = /^([A-Za-z]+ Stone)/.exec(text);
+        const stone = /^([A-Za-z]+ Stone)/.exec(t);
         if (stone) at = itemAt(stone[1]);
       }
       return at;
+    };
+    const evoAt = (text, p) => {
+      // Split top-level " or " alternatives without splitting "with X or Y in the party"
+      const parts = String(text || "").split(/ or (?!(?:[^,]+?) in the party)/);
+      return Math.min(...parts.map((part) => evoAtSingle(part, p)));
     };
     const spreadEvolutions = () => {
       let changed = true;

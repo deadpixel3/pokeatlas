@@ -81,12 +81,13 @@ Pokémon Scarlet is built from decoded game tables, icons and the three map imag
 .venv/bin/python scripts/sv/build_sv.py
 ```
 
-Sword is rendered from the Switch 3D field models and read from the game's own data tables (base game, update and Expansion Pass), unpacked into `.repo/sword/romfs`. Run these in order:
+Sword is rendered from the Switch 3D field models and read from the game's own data tables (base game, update and Expansion Pass), unpacked into `.repo/sword/romfs`, with GameBanana mod `#51340` (*Pokemon SwSh 1.3.2 Exclusives and Evolutions*: All Exclusives Added, Evolve without Trading + Alternatives, Added Held Items) applied on top. Run these in order:
 ```bash
 .venv/bin/python scripts/sword/render_maps.py       # each field, drawn from above
 .venv/bin/python scripts/sword/compose.py           # the five map pictures
 .venv/bin/python scripts/sword/build_dex.py         # Pokédex, icons
 .venv/bin/python scripts/sword/build_sword_data.py  # markers, encounters, dens
+python3 scripts/sword/apply_mod_51340.py "/path/to/Pokemon Sword 1.3.2 Mods"
 .venv/bin/python scripts/finalize_data.py sword     # map tiles, always after build_sword_data.py
 ```
 
