@@ -221,6 +221,8 @@ body[data-view]:not([data-view="map"]) .map-only { display: none; }
 .mk.cat-master { width: 32px; height: 32px; border-radius: 9px; background: #1e1b4b; border: 2.5px solid #facc15; box-shadow: 0 2px 7px rgba(0, 0, 0, .8), 0 0 8px rgba(250, 204, 21, .45); }
 .mk.cat-master img { max-width: 28px; max-height: 28px; margin-top: -2px; }
 .mk.cat-master:not(.found)::after { content: "👑"; position: absolute; right: -6px; bottom: -5px; font-size: 10px; background: #1e1b4b; border: 1.5px solid #facc15; border-radius: 50%; width: 17px; height: 17px; display: grid; place-items: center; line-height: 1; }
+.mk.story-battle { border-color: #f97316; background: #231829; box-shadow: 0 1px 6px rgba(249, 115, 22, .5), 0 1px 4px rgba(0, 0, 0, .75); }
+.mk.story-battle:not(.found)::after { content: "★"; position: absolute; right: -5px; bottom: -5px; font-size: 9px; color: #fed7aa; background: #9a3412; border: 1.5px solid #f97316; border-radius: 50%; width: 15px; height: 15px; display: grid; place-items: center; line-height: 1; }
 .mk-emoji { font-size: 14px; }
 .mk.hidden-item { border-style: dashed; }
 .mk.cat-location { width: 26px; height: 26px; border-width: 1.5px; opacity: .92; }
@@ -741,7 +743,8 @@ body[data-view]:not([data-view="map"]) .map-only { display: none; }
 /* ===== Far / mid zoom decluttering ===== */
 #leaflet-map.z-far .mk:not(.cat-gym):not(.portal) { width: 10px; height: 10px; border-width: 2px; transform: none; background: var(--cc); box-shadow: 0 0 0 1px #000b; }
 #leaflet-map.z-far .mk:not(.cat-gym):not(.portal) > *,
-#leaflet-map.z-far .mk.cat-master::after { display: none; }
+#leaflet-map.z-far .mk.cat-master::after,
+#leaflet-map.z-far .mk.story-battle::after { display: none; }
 #leaflet-map.z-far .mk.cat-gym { transform: scale(.7); }
 #leaflet-map.z-far .mk.cat-location.portal { transform: translate(-50%, -50%) scale(.8); }
 #leaflet-map.z-far .zone-label.sub,

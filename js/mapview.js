@@ -950,6 +950,10 @@
     return isPortalMarker(m) && (m.sub === "Exit" || /^Exit\b/i.test(m.title));
   }
 
+  function isStoryBattle(m) {
+    return m.category === "trainer" && /^(Story|Post-game|Isle of Armor|Crown Tundra)$/.test(m.sub || "");
+  }
+
   function makeIcon(m) {
     const { c, img } = markerVisual(m);
     const found = PX.isFound(m.id);
@@ -973,6 +977,7 @@
       found ? "found" : "",
       m.category === "hidden_item" ? "hidden-item" : "",
       m.trade ? "has-trade" : "",
+      isStoryBattle(m) ? "story-battle" : "",
     ].filter(Boolean).join(" ");
     return L.divIcon({
       className: "mk-wrap",
@@ -987,11 +992,12 @@
     const found = PX.isFound(m.id);
     // Layers with thousands of markers get small dots in the overview, or they would cover the map.
     const dense = MV.layer().farZoom != null && MV.map.getZoom() < -2.6;
+    const story = isStoryBattle(m);
     return {
-      radius: selected ? (TOUCH ? 8.5 : 7.5) : dense ? 2.2 : TOUCH ? 6 : 5,
+      radius: selected ? (TOUCH ? 8.5 : 7.5) : dense ? (story ? 3.2 : 2.2) : TOUCH ? 6 : 5,
       color: selected ? "#ffffff" : "#000000",
       weight: selected ? 2.5 : dense ? 0.5 : 1.5,
-      fillColor: found ? "#64748b" : c.color,
+      fillColor: found ? "#64748b" : story ? "#f97316" : c.color,
       fillOpacity: found ? 0.55 : 0.95,
     };
   }
@@ -1028,7 +1034,7 @@
     });
   }
 
-  const baseZIndex = (m) => (isPortalMarker(m) ? 300 : m.category === "gym" ? 200 : m.category === "master" ? 100 : 0);
+  const baseZIndex = (m) => (isPortalMarker(m) ? 300 : m.category === "gym" ? 200 : isStoryBattle(m) ? 120 : m.category === "master" ? 100 : 0);
 
   function createDomMarker(m) {
     const lm = L.marker(ll(m.x, m.y), { icon: makeIcon(m), riseOnHover: !TOUCH, keyboard: false, zIndexOffset: baseZIndex(m) });
