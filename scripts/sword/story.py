@@ -257,6 +257,7 @@ STATIONS = {"c0101_s0101": "Motostoke Station", "c0201_s0101": "Hammerlocke Stat
 
 # names for places the zone table leaves blank or repeats
 ZONE_NAMES = {
+    "loaddoor_c0101": "Motostoke", "wr01onload": "East Lake Axewell", "wr02onload": "Fields of Honor", "wr03onload": "Slippery Slope",
     "r0202": "Route 2 (Lakeside)", "d0103": "Slumbering Weald (Inner)", "d0102": "Slumbering Weald (Altar)",
     "a_1106": "Wyndon (Rose Tower)", "c0306": "Wyndon (Rose Tower)", "bt0101": "Battle Tower",
     "t0301_g0102": "Turffield Stadium", "t0401_g0102": "Hulbury Stadium", "c0101_g0102": "Motostoke Stadium",
