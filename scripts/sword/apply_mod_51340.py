@@ -441,7 +441,7 @@ ZONE_WEATHERS = {
 def blend(tables, mon_fn, allowed_weathers=None):
     pool = allowed_weathers if allowed_weathers is not None else FAIR
     weathers = [w for w in pool if any(w in t for _, t in tables)]
-    rate, lv = defaultdict(dict), {}
+    rate, lv, lv_w = defaultdict(dict), {}, defaultdict(dict)
     for w in weathers:
         use = [(k, t[w]) for k, t in tables if w in t]
         tot = sum(k * sum(s[2] for s in t[2]) / 100 for k, t in use) or 1
@@ -451,6 +451,8 @@ def blend(tables, mon_fn, allowed_weathers=None):
                 rate[n][w] = rate[n].get(w, 0) + k * p / tot
                 a = lv.setdefault(n, [lo, hi])
                 a[0], a[1] = min(a[0], lo), max(a[1], hi)
+                b = lv_w[n].setdefault(w, [lo, hi])
+                b[0], b[1] = min(b[0], lo), max(b[1], hi)
     rows = []
     for n, r in rate.items():
         lo, hi = min(r.values()), max(r.values())
@@ -460,6 +462,16 @@ def blend(tables, mon_fn, allowed_weathers=None):
             row["rateLabel"] = f"{a}–{b}%"
         if len(r) < len(weathers):
             row["when"] = ", ".join(SHORT[w] for w in weathers if w in r)
+        per_rate = {}
+        for w in weathers:
+            if w in r:
+                rv = round(r[w], 1)
+                per_rate[SHORT[w]] = int(rv) if rv == int(rv) else rv
+        if len(set(per_rate.values())) > 1:
+            row["rates"] = per_rate
+        per_lv = {SHORT[w]: lv_w[n][w] for w in weathers if w in lv_w[n]}
+        if len({tuple(v) for v in per_lv.values()}) > 1:
+            row["levels"] = per_lv
         rows.append(row)
     rows.sort(key=lambda r: -r["rate"])
     return rows

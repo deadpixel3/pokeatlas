@@ -10,7 +10,7 @@
     emerald: { id: "emerald", label: "Emerald", short: "Emerald", files: ["map", "dex", "guide"], dataVer: "41", accent: "#10b981", gen: 3 },
     hgss: { id: "hgss", label: "HeartGold & SoulSilver", short: "HGSS", files: ["map", "dex", "guide"], dataVer: "41", accent: "#eab308", gen: 4 },
     lgpe: { id: "lgpe", label: "Let's Go, Pikachu! & Eevee!", short: "LGPE", files: ["map", "dex", "guide"], dataVer: "53", accent: "#facc15", gen: 7 },
-    sword: { id: "sword", label: "Sword", short: "Sword", files: ["map", "dex", "guide"], dataVer: "5", accent: "#22a7e0", gen: 8, openWorld: true,
+    sword: { id: "sword", label: "Sword", short: "Sword", files: ["map", "dex", "guide"], dataVer: "6", accent: "#22a7e0", gen: 8, openWorld: true,
       catLabels: { tm: "TMs & TRs", pokemon: "Fixed, Gift & Legendary Pokémon", location: "Fly Points & Entrances" } },
     sv: { id: "sv", label: "Scarlet", short: "Scarlet", files: ["map", "dex", "guide"], dataVer: "3", accent: "#e0483e", gen: 9, openWorld: true,
       catLabels: { tm: "TMs", pokemon: "Fixed & Legendary Pokémon", location: "Fly Points & Stakes" } },
@@ -153,7 +153,7 @@
           for (const [method, slots] of Object.entries(tbl || {})) {
             for (const s of slots) {
               const k = PX.norm(s.species);
-              (d.avail[k] = d.avail[k] || []).push({ zoneId: z.id, zoneName: z.name, layer: L.id, method, ver, min: s.min, max: s.max, rate: s.rate, rateLabel: s.rateLabel, lure: !!s.lure, need: s.need, when: s.when });
+              (d.avail[k] = d.avail[k] || []).push({ zoneId: z.id, zoneName: z.name, layer: L.id, method, ver, min: s.min, max: s.max, rate: s.rate, rateLabel: s.rateLabel, rates: s.rates, lure: !!s.lure, need: s.need, when: s.when });
             }
           }
         }
@@ -672,6 +672,7 @@
     const methodsPresent = [];
     const methodNotes = {};
     let hasWhen = false;
+    let hasWeatherRates = false;
     let hasLocked = false;
     let hasHgssTime = false;
 
@@ -704,6 +705,8 @@
           ? [...new Set(rawWhens.flatMap((w) => parseWhenTokens(w, game) || []))]
           : null;
         if (whenTokens && whenTokens.length) hasWhen = true;
+        const rates = ss.find((s) => s.rates)?.rates || null;
+        if (rates) hasWeatherRates = true;
         const needs = [...new Set(ss.map((s) => s.need).filter(Boolean))];
         if (needs.length) hasLocked = true;
         for (const s of ss) if (s.note) notes.add(s.note);
@@ -726,6 +729,7 @@
           hasLure,
           rateStr,
           maxRate,
+          rates,
           whenTokens: hgssTime || whenTokens,
           needs,
         });
@@ -735,7 +739,7 @@
 
     let condKind = null;
     let condOptions = [];
-    if (game === "sword" && hasWhen) {
+    if (game === "sword" && (hasWhen || hasWeatherRates)) {
       condKind = "weather";
       condOptions = PX.SWORD_WEATHERS;
     } else if (game === "sv" && hasWhen) {
@@ -770,7 +774,15 @@
   function renderConditionMeta(entry, condKind, activeCond, clickable) {
     const game = PX.state.game;
     if (!condKind) return "";
+    const rates = entry.rates || null;
+    const rateSuffix = (k) => (rates && Object.prototype.hasOwnProperty.call(rates, k) ? ` (${rates[k]}%)` : "");
     if (!entry.whenTokens || !entry.whenTokens.length) {
+      if (rates && game === "sword") {
+        const tip = PX.SWORD_WEATHERS.filter((w) => Object.prototype.hasOwnProperty.call(rates, w.key))
+          .map((w) => `${w.label}: ${rates[w.key]}%`)
+          .join(", ");
+        return `<span class="enc-cond all" title="${PX.esc(tip)}">All weather</span>`;
+      }
       return `<span class="enc-cond all">${condKind === "weather" ? "All weather" : "All day"}</span>`;
     }
     const tokens = entry.whenTokens;
@@ -782,9 +794,10 @@
     // When filtered to a matching weather/time, show the active match cleanly + "+N more"
     if (activeCond && tokens.includes(activeCond)) {
       const cur = fmt(activeCond);
-      const others = tokens.filter((t) => t !== activeCond).map((t) => fmt(t).title);
+      const others = tokens.filter((t) => t !== activeCond).map((t) => `${fmt(t).title}${rateSuffix(t)}`);
       const more = others.length ? `<span class="enc-cond-more" title="Also in: ${PX.esc(others.join(", "))}">+${others.length}</span>` : "";
-      return `<span class="enc-cond match" title="${PX.esc(tokens.map((t) => fmt(t).title).join(", "))}">${PX.svg(cur.icon, 12)}<span>${PX.esc(cur.label)}</span>${more}</span>`;
+      const allTip = tokens.map((t) => `${fmt(t).title}${rateSuffix(t)}`).join(", ");
+      return `<span class="enc-cond match" title="${PX.esc(allTip)}">${PX.svg(cur.icon, 12)}<span>${PX.esc(cur.label)}</span>${more}</span>`;
     }
     // In "Other weather" or "Any": show up to 3 chips (clickable when in "Other weather" to jump straight to that weather)
     const maxShow = clickable ? 3 : 2;
@@ -793,12 +806,12 @@
     const chipHtml = shown
       .map((item) =>
         clickable
-          ? `<button type="button" class="enc-cond pick" data-pick-weather="${PX.esc(item.key)}" title="Switch to ${PX.esc(item.title)}">${PX.svg(item.icon, 12)}<span>${PX.esc(item.label)}</span></button>`
-          : `<button type="button" class="enc-cond" data-pick-weather="${PX.esc(item.key)}" title="Filter by ${PX.esc(item.title)}">${PX.svg(item.icon, 12)}<span>${PX.esc(item.label)}</span></button>`
+          ? `<button type="button" class="enc-cond pick" data-pick-weather="${PX.esc(item.key)}" title="Switch to ${PX.esc(item.title + rateSuffix(item.key))}">${PX.svg(item.icon, 12)}<span>${PX.esc(item.label)}</span></button>`
+          : `<button type="button" class="enc-cond" data-pick-weather="${PX.esc(item.key)}" title="Filter by ${PX.esc(item.title + rateSuffix(item.key))}">${PX.svg(item.icon, 12)}<span>${PX.esc(item.label)}</span></button>`
       )
       .join("");
     const moreHtml = rest.length
-      ? `<span class="enc-cond-more" title="${PX.esc(rest.map((r) => r.title).join(", "))}">+${rest.length}</span>`
+      ? `<span class="enc-cond-more" title="${PX.esc(rest.map((r) => `${r.title}${rateSuffix(r.key)}`).join(", "))}">+${rest.length}</span>`
       : "";
     return `<span class="enc-conds">${chipHtml}${moreHtml}</span>`;
   }
@@ -855,7 +868,37 @@
     }
 
     // Split obtainable vs unavailable (other weather / locked)
-    const obtainableAll = methodScoped.filter((e) => isObtainable(e));
+    const resolveForCond = (e) => {
+      if (!activeCond) return e;
+      const ss = Object.values(e.per);
+      const hasRate = ss.some((s) => s.rates && Object.prototype.hasOwnProperty.call(s.rates, activeCond));
+      const hasLv = ss.some((s) => s.levels && Object.prototype.hasOwnProperty.call(s.levels, activeCond));
+      if (!hasRate && !hasLv) return e;
+      let rateStr = e.rateStr;
+      let maxRate = e.maxRate;
+      if (hasRate) {
+        const rateLabels = model.showVers.map((v) => {
+          const s = e.per[v];
+          if (!s) return null;
+          if (s.rates && Object.prototype.hasOwnProperty.call(s.rates, activeCond)) return `${s.rates[activeCond]}%`;
+          return s.rateLabel || `${s.rate}%`;
+        });
+        const uniqLabels = [...new Set(rateLabels.filter((x) => x !== null))];
+        rateStr = uniqLabels.length === 1 ? uniqLabels[0] : rateLabels.map((x) => (x === null ? "-" : x)).join(" / ");
+        maxRate = Math.max(
+          ...ss.map((s) => (s.rates && Object.prototype.hasOwnProperty.call(s.rates, activeCond) ? s.rates[activeCond] : s.rate || 0))
+        );
+      }
+      let min = e.min;
+      let max = e.max;
+      if (hasLv) {
+        min = Math.min(...ss.map((s) => (s.levels && s.levels[activeCond] ? s.levels[activeCond][0] : s.min)));
+        max = Math.max(...ss.map((s) => (s.levels && s.levels[activeCond] ? s.levels[activeCond][1] : s.max)));
+      }
+      return { ...e, rateStr, maxRate, min, max };
+    };
+
+    const obtainableAll = methodScoped.filter((e) => isObtainable(e)).map(resolveForCond);
     const unavailableAll = methodScoped.filter((e) => !isObtainable(e));
 
     const obtainableVisible = hideCaught ? obtainableAll.filter((e) => !PX.isCaught(e.species)) : obtainableAll;
@@ -1045,7 +1088,12 @@
 
     let footNotes = "";
     if (game === "sv") footNotes += `<div class="enc-note">Rates estimate each species' spawn weight share across the area.</div>`;
-    if (game === "sword") footNotes += `<div class="enc-note">Overworld rates are averaged across spawn spots in the area. A range means odds vary by weather.</div>`;
+    if (game === "sword") {
+      const activeObj = activeCond ? model.condOptions.find((c) => c.key === activeCond) : null;
+      footNotes += activeObj
+        ? `<div class="enc-note">Overworld rates are averaged across spawn spots in the area for ${PX.esc(activeObj.label)}.</div>`
+        : `<div class="enc-note">Overworld rates are averaged across spawn spots in the area. A range means odds vary by weather.</div>`;
+    }
     if (z.note) footNotes += `<div class="enc-note">${PX.esc(z.note)}</div>`;
 
     return `<div class="enc-explorer" data-avail-total="${availUniqueTotal}" data-avail-uncaught="${availUniqueUncaught}">
