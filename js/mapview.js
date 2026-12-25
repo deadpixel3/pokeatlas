@@ -454,7 +454,7 @@
     });
     $("btn-back-camera").addEventListener("click", popHistory);
     $("btn-export-progress").addEventListener("click", () => {
-      const blob = new Blob([JSON.stringify({ game: PX.state.game, found: [...PX.found()] }, null, 1)], { type: "application/json" });
+      const blob = new Blob([JSON.stringify({ game: PX.state.game, found: [...PX.found()], caught: [...PX.caught()] }, null, 1)], { type: "application/json" });
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
       a.download = `pokeatlas-${PX.state.game}-progress.json`;
@@ -468,15 +468,24 @@
       try {
         const obj = JSON.parse(await f.text());
         const arr = Array.isArray(obj) ? obj : obj && obj.found;
+        const caughtArr = !Array.isArray(obj) && obj && Array.isArray(obj.caught) ? obj.caught : null;
         const game = (obj && obj.game) || PX.state.game; // older files are a bare list for the open game
         if (!Array.isArray(arr) || !arr.every((x) => typeof x === "string") || !Object.hasOwn(PX.GAMES, game))
           throw new Error("not a progress file");
+        if (caughtArr && !caughtArr.every((x) => typeof x === "string"))
+          throw new Error("invalid caught list");
         PX.state.progress[game] = new Set(arr);
         PX.saveProgress();
+        if (caughtArr) {
+          PX.state.caught[game] = new Set(caughtArr.map(PX.norm).filter(Boolean));
+          PX.saveCaught();
+          document.dispatchEvent(new CustomEvent("px:caught", { detail: { all: true } }));
+        }
         renderMarkers();
         updateProgress();
         PX.guideView && PX.guideView.syncFound();
-        PX.toast(`Imported ${arr.length} found markers for ${PX.GAMES[game].label}`);
+        const extra = caughtArr ? ` and ${caughtArr.length} caught Pokémon` : "";
+        PX.toast(`Imported ${arr.length} found markers${extra} for ${PX.GAMES[game].label}`);
       } catch (err) {
         PX.toast("Could not read that file");
       }
@@ -494,6 +503,9 @@
       updateProgress();
       renderCategories();
       if (e.detail && e.detail.id) refreshMarker(e.detail.id);
+    });
+    document.addEventListener("px:caught", () => {
+      syncZoneCaughtCount();
     });
     document.addEventListener("px:drawerclose", () => {
       MV.selectedId = null;
@@ -814,10 +826,12 @@
 
   // Raid tables: [species, lowest star, highest star, best odds in %, 1 if Gigantamax]
   function denHtml(den) {
-    const row = ([sp, lo, hi, odds, gm]) => `<a href="#" class="enc-row dex-link" data-species="${esc(sp)}">
+    const row = ([sp, lo, hi, odds, gm]) => `<div class="enc-row${PX.isCaught(sp) ? " is-caught" : ""}" data-caught-row="${esc(PX.norm(sp))}">
+      ${PX.caughtCheckHtml(sp)}
+      <a href="#" class="enc-row-link dex-link" data-species="${esc(sp)}">
       ${PX.pokeIcon(sp)}
       <span class="enc-name"><span class="enc-title"><span class="enc-sp">${esc(sp)}</span><span class="enc-types">${PX.typeBadges(sp)}</span>${gm ? `<span class="enc-tag">Gigantamax</span>` : ""}</span>${PX.weakOf(sp, { tag: "span" })}</span>
-      <span class="enc-meta"><span class="enc-rate">${lo === hi ? lo : `${lo}–${hi}`}★</span><span class="enc-sub"><span class="enc-lv">up to ${odds}%</span></span></span></a>`;
+      <span class="enc-meta"><span class="enc-rate">${lo === hi ? lo : `${lo}–${hi}`}★</span><span class="enc-sub"><span class="enc-lv">up to ${odds}%</span></span></span></a></div>`;
     return ["Common raids (red beam)", "Rare raids (purple beam)"]
       .map((t, i) => {
         const rows = den[i] == null ? null : PX.state.data.map.dens[den[i]];
@@ -1239,7 +1253,7 @@
       if (p) {
         html += `<div class="drawer-section mon-card">
           <img class="front-sprite" src="${esc(PX.frontUrl(p.name))}" alt="" />
-          <div><a href="#" class="dex-link big" data-species="${esc(p.name)}">#${p.nat} ${esc(p.name)} →</a>
+          <div><div class="mon-card-head"><a href="#" class="dex-link big" data-species="${esc(p.name)}">#${p.nat} ${esc(p.name)} →</a>${PX.caughtCheckHtml(p.name)}</div>
           <div>${p.types.map((t) => PX.typeBadge(t)).join("")}</div>
           <div class="muted small">BST ${p.bst} · ${esc(p.abilities.join(" / "))}</div></div></div>
           <div class="drawer-section">${PX.matchupHtml(p.types)}</div>`;
@@ -1288,6 +1302,23 @@
     });
   };
 
+  function syncZoneCaughtCount() {
+    const el = $("zone-caught-count");
+    if (!el || !MV._zoneOpen || !PX.state.data) return;
+    const z = PX.state.data.zonesById && PX.state.data.zonesById[MV._zoneOpen];
+    if (!z) return;
+    const keys = PX.zoneEncounterSpecies(z, PX.state.ver);
+    if (!keys.length) {
+      el.textContent = "";
+      el.classList.remove("all-caught");
+      return;
+    }
+    const caughtSet = PX.caught();
+    const got = keys.filter((k) => caughtSet.has(k)).length;
+    el.textContent = `${got}/${keys.length} caught`;
+    el.classList.toggle("all-caught", got === keys.length);
+  }
+
   MV.openZone = (zoneId, fly = false) => {
     const d = PX.state.data;
     let z = null,
@@ -1312,13 +1343,15 @@
     const zm = d.map.markers.filter((m) => m.layer === L_.id && inZone(z, m.x, m.y) && PX.CATEGORIES[m.category]?.count);
     const zNpcs = d.map.markers.filter((m) => m.layer === L_.id && inZone(z, m.x, m.y) && m.category === "npc");
     const vers = d.map.meta.versions || [];
+    const encKeys = PX.zoneEncounterSpecies(z, PX.state.ver);
+    const encCaught = encKeys.filter((k) => PX.caught().has(k)).length;
     let html = `<div class="drawer-title">${esc(z.name)}</div>`;
     if (vers.length > 1) {
       html += `<div class="version-toggle mini">${["BOTH", ...vers]
         .map((v) => `<button class="ver-btn-z ${PX.state.ver === v ? "active" : ""} ${v.toLowerCase()}" data-ver="${v}">${v === "BOTH" ? "Both" : v}</button>`)
         .join("")}</div>`;
     }
-    html += `<div class="drawer-section"><div class="section-label">Wild Pokémon</div>${PX.encounterHtml(z, PX.state.ver)}</div>`;
+    html += `<div class="drawer-section"><div class="section-header-row"><span class="section-label">Wild Pokémon</span>${encKeys.length ? `<span id="zone-caught-count" class="caught-zone-count${encCaught === encKeys.length ? " all-caught" : ""}">${encCaught}/${encKeys.length} caught</span>` : ""}</div>${PX.encounterHtml(z, PX.state.ver)}</div>`;
     if (zNpcs.length) {
       html += `<div class="drawer-section"><div class="section-label">Notable people, trades & shops (${zNpcs.length})</div><div class="zone-markers">${zNpcs
         .map((m) => {

@@ -24,6 +24,7 @@
     ver: "BOTH",
     data: null, // GAME_DATA[game]
     progress: {}, // game -> Set of ids
+    caught: {}, // game -> Set of norm species names
     hiddenCats: {}, // game -> Set
     hideFound: false,
     showLabels: true,
@@ -382,6 +383,7 @@
 
   // ---------- Progress persistence ----------
   const PROG_KEY = "pokeatlas_progress_v2";
+  const CAUGHT_KEY = "pokeatlas_caught_v1";
   PX.loadProgress = () => {
     let obj = {};
     try {
@@ -392,7 +394,14 @@
       const old = JSON.parse(localStorage.getItem("frlg_plus_map_progress_v1") || "null");
       if (Array.isArray(old) && !obj.frlg) obj.frlg = old;
     } catch (_) {}
-    for (const g of Object.keys(PX.GAMES)) PX.state.progress[g] = new Set(obj[g] || []);
+    let caughtObj = {};
+    try {
+      caughtObj = JSON.parse(localStorage.getItem(CAUGHT_KEY) || "{}");
+    } catch (_) {}
+    for (const g of Object.keys(PX.GAMES)) {
+      PX.state.progress[g] = new Set(obj[g] || []);
+      PX.state.caught[g] = new Set((caughtObj[g] || []).map(PX.norm).filter(Boolean));
+    }
     try {
       const prefs = JSON.parse(localStorage.getItem("pokeatlas_prefs") || "{}");
       for (const g of Object.keys(PX.GAMES)) PX.state.hiddenCats[g] = new Set((prefs.hiddenCats || {})[g] || []);
@@ -409,6 +418,13 @@
     for (const [g, s] of Object.entries(PX.state.progress)) obj[g] = [...s];
     try {
       localStorage.setItem(PROG_KEY, JSON.stringify(obj));
+    } catch (_) {}
+  };
+  PX.saveCaught = () => {
+    const obj = {};
+    for (const [g, s] of Object.entries(PX.state.caught)) obj[g] = [...s];
+    try {
+      localStorage.setItem(CAUGHT_KEY, JSON.stringify(obj));
     } catch (_) {}
   };
   PX.savePrefs = () => {
@@ -441,6 +457,44 @@
     return on;
   };
 
+  PX.caught = () => PX.state.caught[PX.state.game] || (PX.state.caught[PX.state.game] = new Set());
+  PX.isCaught = (name) => !!name && PX.caught().has(PX.norm(name));
+  PX.toggleCaught = (name, val) => {
+    const k = PX.norm(name);
+    if (!k) return false;
+    const s = PX.caught();
+    const on = val === undefined ? !s.has(k) : !!val;
+    if (on) s.add(k);
+    else s.delete(k);
+    PX.saveCaught();
+    document.dispatchEvent(new CustomEvent("px:caught", { detail: { key: k, name, on } }));
+    return on;
+  };
+  PX.caughtCheckHtml = (name, cls = "") => {
+    const k = PX.norm(name);
+    const on = PX.isCaught(name);
+    const label = on ? `Unmark ${name} as caught` : `Mark ${name} as caught`;
+    return `<button type="button" class="caught-chk${on ? " is-caught" : ""}${cls ? " " + cls : ""}" data-caught-species="${PX.esc(name)}" data-caught-key="${PX.esc(k)}" aria-pressed="${on}" aria-label="${PX.esc(label)}" title="${on ? "Caught (click to unmark)" : "Mark as caught"}"><svg viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="2 6.5 4.8 9.2 10 3"/></svg></button>`;
+  };
+  PX.syncCaughtUI = (key = null) => {
+    const sel = key ? `.caught-chk[data-caught-key="${CSS.escape(key)}"]` : ".caught-chk[data-caught-key]";
+    document.querySelectorAll(sel).forEach((btn) => {
+      const sp = btn.dataset.caughtSpecies || "";
+      const on = PX.isCaught(sp);
+      btn.classList.toggle("is-caught", on);
+      btn.setAttribute("aria-pressed", String(on));
+      btn.setAttribute("aria-label", on ? `Unmark ${sp} as caught` : `Mark ${sp} as caught`);
+      btn.title = on ? "Caught (click to unmark)" : "Mark as caught";
+    });
+    const rowSel = key ? `[data-caught-row="${CSS.escape(key)}"]` : "[data-caught-row]";
+    document.querySelectorAll(rowSel).forEach((el) => {
+      el.classList.toggle("is-caught", PX.caught().has(el.dataset.caughtRow));
+    });
+  };
+  document.addEventListener("px:caught", (e) => {
+    PX.syncCaughtUI(e.detail && !e.detail.all ? e.detail.key : null);
+  });
+
   // ---------- Drawer ----------
   PX.openDrawer = (badgeHtml, bodyHtml, color) => {
     const dr = PX.$("detail-drawer");
@@ -458,6 +512,17 @@
 
   // ---------- Encounters table ----------
   PX.encLabel = (method) => (/^(sv|sword)$/.test(PX.state.game) && { land: "🌿 On land", water: "🌊 In water", sky: "☁️ Flying" }[method]) || PX.ENC_LABELS[method] || method;
+  PX.zoneEncounterSpecies = (z, ver) => {
+    const enc = (z && z.encounters) || {};
+    const versions = Object.keys(enc);
+    const multi = versions.length > 1;
+    const showVers = multi && ver === "BOTH" ? versions : multi ? [ver] : versions;
+    const keys = new Set();
+    for (const v of showVers)
+      for (const slots of Object.values(enc[v] || {}))
+        for (const s of slots || []) if (s && s.species) keys.add(PX.norm(s.species));
+    return [...keys];
+  };
   PX.encounterHtml = (z, ver) => {
     const enc = z.encounters || {};
     const versions = Object.keys(enc);
@@ -504,14 +569,18 @@
               multi && ver === "BOTH"
                 ? `<span class="ver-pills">${versions.map((v) => `<span class="ver-pill ${v.toLowerCase()} ${r.per[v] ? "on" : "off"}">${v}</span>`).join("")}</span>`
                 : "";
-            return `<a href="#" class="enc-row dex-link" data-species="${PX.esc(r.species)}">
-              ${PX.pokeIcon(r.species)}
-              <span class="enc-name"><span class="enc-title"><span class="enc-sp">${PX.esc(r.species)}</span><span class="enc-types">${PX.typeBadges(r.species)}</span>${lureBadge}${extra}</span>${PX.weakOf(r.species, { tag: "span" })}</span>
-              <span class="enc-meta">
-                <span class="enc-rate${isRareGroup ? " rare-rate" : ""}"><span class="rate-bar" style="--r:${Math.min(100, maxRate)}%"></span>${PX.esc(rateStr)}</span>
-                <span class="enc-sub"><span class="enc-lv">Lv. ${mn === mx ? mn : mn + "–" + mx}</span>${pills}</span>
-              </span>
-            </a>`;
+            const caught = PX.isCaught(r.species);
+            return `<div class="enc-row${caught ? " is-caught" : ""}" data-caught-row="${PX.esc(PX.norm(r.species))}">
+              ${PX.caughtCheckHtml(r.species)}
+              <a href="#" class="enc-row-link dex-link" data-species="${PX.esc(r.species)}">
+                ${PX.pokeIcon(r.species)}
+                <span class="enc-name"><span class="enc-title"><span class="enc-sp">${PX.esc(r.species)}</span><span class="enc-types">${PX.typeBadges(r.species)}</span>${lureBadge}${extra}</span>${PX.weakOf(r.species, { tag: "span" })}</span>
+                <span class="enc-meta">
+                  <span class="enc-rate${isRareGroup ? " rare-rate" : ""}"><span class="rate-bar" style="--r:${Math.min(100, maxRate)}%"></span>${PX.esc(rateStr)}</span>
+                  <span class="enc-sub"><span class="enc-lv">Lv. ${mn === mx ? mn : mn + "–" + mx}</span>${pills}</span>
+                </span>
+              </a>
+            </div>`;
           })
           .join("")}</div>${[...new Set(list.flatMap((r) => Object.values(r.per).map((s) => s.note).filter(Boolean)))]
           .map((n) => `<div class="note">${PX.esc(n)}</div>`)
@@ -529,8 +598,15 @@
     return `<div class="stat-row"><span class="stat-label">${label}</span><span class="stat-val">${v}</span><span class="stat-track"><span class="stat-fill" style="width:${pct}%;background:hsl(${hue} 70% 50%)"></span></span></div>`;
   };
 
-  // Generic delegated click for dex links anywhere
+  // Generic delegated click for caught checkboxes & dex/map links anywhere
   document.addEventListener("click", (e) => {
+    const chk = e.target.closest(".caught-chk");
+    if (chk && chk.dataset.caughtSpecies) {
+      e.preventDefault();
+      e.stopPropagation();
+      PX.toggleCaught(chk.dataset.caughtSpecies);
+      return;
+    }
     const a = e.target.closest(".dex-link");
     if (a && a.dataset.species) {
       e.preventDefault();

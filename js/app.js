@@ -293,7 +293,7 @@
     for (const p of d.dex.species) {
       if (PX.norm(p.name).includes(nq) || String(p.nat) === q) {
         const av = PX.sourceCount(p.name);
-        res.push({ kind: "dex", score: PX.norm(p.name).startsWith(nq) ? 0 : 1, html: `${PX.pokeIcon(p.name)}<span class="sr-title">${esc(p.name)}</span><span class="sr-sub">#${p.nat} · ${av ? "Pokédex + " + av + " locations" : "Pokédex"}</span>`, go: () => PX.go(`dex/${encodeURIComponent(p.name)}`) });
+        res.push({ kind: "dex", score: PX.norm(p.name).startsWith(nq) ? 0 : 1, html: `${PX.pokeIcon(p.name)}<span class="sr-title">${esc(p.name)}</span><span class="sr-sub">#${p.nat} · ${av ? "Pokédex + " + av + " locations" : "Pokédex"}${PX.isCaught(p.name) ? " · ✓ Caught" : ""}</span>`, go: () => PX.go(`dex/${encodeURIComponent(p.name)}`) });
       }
     }
     // Zones

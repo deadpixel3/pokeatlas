@@ -19,6 +19,28 @@
     return kids.find(obtainable) || kids.map(obtainableEvolution).find(Boolean) || null;
   }
 
+  function updateCaughtProgress() {
+    const d = PX.state.data;
+    const txt = $("dex-caught-text");
+    const fill = $("dex-caught-fill");
+    if (!txt || !fill || !d || !d.dex) return;
+    const sp = d.dex.species || [];
+    const caughtSet = PX.caught();
+    const got = sp.filter((p) => caughtSet.has(PX.norm(p.name))).length;
+    const pct = sp.length ? (got / sp.length) * 100 : 0;
+    txt.textContent = `${got} / ${sp.length} (${pct.toFixed(1)}%)`;
+    fill.style.width = `${pct}%`;
+  }
+
+  function syncDetailCaught() {
+    const btn = $("btn-toggle-caught");
+    if (!btn || !btn.dataset.species) return;
+    const on = PX.isCaught(btn.dataset.species);
+    btn.classList.toggle("is-found", on);
+    btn.setAttribute("aria-pressed", String(on));
+    btn.textContent = on ? "✓ Caught" : "Mark as caught";
+  }
+
   function renderList() {
     const d = PX.state.data;
     const q = PX.norm($("dex-search").value);
@@ -30,6 +52,9 @@
       if (type && !p.types.includes(type)) return false;
       if (av === "wild" && !obtainable(p)) return false;
       if (av === "none" && obtainable(p)) return false;
+      if (av === "caught" && !PX.isCaught(p.name)) return false;
+      if (av === "missing" && PX.isCaught(p.name)) return false;
+      if (av === "missing_wild" && (PX.isCaught(p.name) || !obtainable(p))) return false;
       return true;
     });
     const idx = { atk: 1, spa: 3, spe: 5 };
@@ -40,17 +65,27 @@
     $("dex-list").innerHTML =
       list
         .map(
-          (p) => `<a href="#/${PX.state.game}/dex/${encodeURIComponent(p.name)}" class="dex-row ${DV.current === p.name ? "active" : ""} ${obtainable(p) ? "" : "unavail"}" data-name="${esc(p.name)}">
-          ${PX.img(PX.iconUrl(p.name), "poke-icon")}
-          <span class="dex-no">#${String(p.nat).padStart(3, "0")}</span>
-          <span class="dex-name">${esc(p.name)}</span>
-          <span class="dex-types">${p.types.map((t) => `<i class="tdot" style="--tc:${PX.TYPE_COLORS[t]}" title="${t}"></i>`).join("")}</span>
-          ${sort === "bst" ? `<span class="dex-bst">${p.bst}</span>` : ""}
-        </a>`
+          (p) => `<div class="dex-row ${DV.current === p.name ? "active" : ""} ${obtainable(p) ? "" : "unavail"} ${PX.isCaught(p.name) ? "is-caught" : ""}" data-name="${esc(p.name)}" data-caught-row="${esc(PX.norm(p.name))}">
+          ${PX.caughtCheckHtml(p.name)}
+          <a href="#/${PX.state.game}/dex/${encodeURIComponent(p.name)}" class="dex-row-link">
+            ${PX.img(PX.iconUrl(p.name), "poke-icon")}
+            <span class="dex-no">#${String(p.nat).padStart(3, "0")}</span>
+            <span class="dex-name">${esc(p.name)}</span>
+            <span class="dex-types">${p.types.map((t) => `<i class="tdot" style="--tc:${PX.TYPE_COLORS[t]}" title="${t}"></i>`).join("")}</span>
+            ${sort === "bst" ? `<span class="dex-bst">${p.bst}</span>` : ""}
+          </a>
+        </div>`
         )
         .join("") || `<div class="muted pad">No Pokémon match.</div>`;
     $("dex-list").dataset.count = list.length;
+    updateCaughtProgress();
   }
+
+  document.addEventListener("px:caught", (e) => {
+    updateCaughtProgress();
+    syncDetailCaught();
+    if (e.detail && e.detail.all && PX.state.data && PX.state.data.dex) renderList();
+  });
 
   ["dex-search", "dex-type", "dex-avail", "dex-sort"].forEach((id) =>
     document.addEventListener("DOMContentLoaded", () => {})
@@ -71,7 +106,7 @@
     }
     function node(sp) {
       const kids = (sp.evolutions || []).map((e) => ({ e, p: PX.species(e.into) })).filter((x) => x.p);
-      const me = `<a href="#/${PX.state.game}/dex/${encodeURIComponent(sp.name)}" class="evo-mon ${sp.name === p.name ? "cur" : ""}">${PX.img(PX.frontUrl(sp.name), "evo-sprite")}<span>${esc(sp.name)}</span></a>`;
+      const me = `<a href="#/${PX.state.game}/dex/${encodeURIComponent(sp.name)}" class="evo-mon ${sp.name === p.name ? "cur" : ""} ${PX.isCaught(sp.name) ? "is-caught" : ""}" data-caught-row="${esc(PX.norm(sp.name))}">${PX.img(PX.frontUrl(sp.name), "evo-sprite")}<span>${esc(sp.name)}</span><span class="evo-caught" title="Caught" aria-label="Caught">✓</span></a>`;
       if (!kids.length) return `<div class="evo-node">${me}</div>`;
       return `<div class="evo-node">${me}<div class="evo-kids">${kids
         .map((k) => `<div class="evo-branch"><span class="evo-arrow">→<small>${esc(k.e.text)}</small></span>${node(k.p)}</div>`)
@@ -182,6 +217,7 @@
               ${p.heldItems && p.heldItems.length ? `<span><b>Wild held</b>${esc(p.heldItems.join(", "))}</span>` : ""}
             </div>
             <div class="hero-actions">
+              <button class="found-btn sm ${PX.isCaught(p.name) ? "is-found" : ""}" id="btn-toggle-caught" data-species="${esc(p.name)}" aria-pressed="${PX.isCaught(p.name)}">${PX.isCaught(p.name) ? "✓ Caught" : "Mark as caught"}</button>
               <button class="primary-btn sm" id="btn-add-team">＋ Add to team</button>
             </div>
           </div>
@@ -201,6 +237,9 @@
           ${p.eggMoves && p.eggMoves.length ? `<div class="card"><h3>Egg moves</h3><div class="chip-list">${p.eggMoves.map((m) => moveChip(m)).join("")}</div></div>` : ""}
         </div>
       </div>`;
+    $("btn-toggle-caught").addEventListener("click", () => {
+      PX.toggleCaught(p.name);
+    });
     $("btn-add-team").addEventListener("click", () => {
       PX.teamView.add(p.name);
     });

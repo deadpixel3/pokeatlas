@@ -143,9 +143,10 @@
 
     const catchRow = (c) => {
       const isNew = first[PX.norm(c.species)] === idx;
-      return `<a href="#" class="catch-row dex-link" data-species="${esc(c.species)}" title="${esc([...c.where].join("\n"))}">${PX.pokeIcon(c.species)}<span class="cr-main">
+      const caught = PX.isCaught(c.species);
+      return `<div class="catch-row ${caught ? "is-caught" : ""}" data-caught-row="${esc(PX.norm(c.species))}">${PX.caughtCheckHtml(c.species)}<a href="#" class="catch-row-link dex-link" data-species="${esc(c.species)}" title="${esc([...c.where].join("\n"))}">${PX.pokeIcon(c.species)}<span class="cr-main">
         <span class="cr-top"><span class="cr-sp">${esc(c.species)}${isNew ? ' <small class="new">NEW</small>' : ""}</span><span class="cr-meta">${multiVer && c.vers.size === 1 ? `<span class="ver-pill ${[...c.vers][0].toLowerCase()} on">${[...c.vers][0]}</span>` : ""}<span class="cr-lv">Lv. ${c.min === c.max ? c.min : c.min + "–" + c.max}</span></span></span>
-        ${PX.weakOf(c.species, { tag: "span" })}</span></a>`;
+        ${PX.weakOf(c.species, { tag: "span" })}</span></a></div>`;
     };
 
     const giftRow = (m) =>
@@ -271,13 +272,32 @@
     }
   }
 
+  function syncCaughtIn(root) {
+    if (!root) return;
+    const catchSec = root.querySelector('[data-guide-sec="catches"]');
+    if (!catchSec) return;
+    const rows = [...catchSec.querySelectorAll(".catch-row[data-caught-row]")];
+    const caughtSet = PX.caught();
+    const got = rows.filter((r) => caughtSet.has(r.dataset.caughtRow)).length;
+    const cnt = catchSec.querySelector('[data-role="catches-count"]');
+    if (cnt) cnt.textContent = `${got}/${rows.length}`;
+  }
+
   GV.syncFound = () => {
     syncFoundIn($("guide-main"));
     syncFoundIn($("sidebar-pane-guide"));
   };
 
+  GV.syncCaught = () => {
+    syncCaughtIn($("guide-main"));
+    syncCaughtIn($("sidebar-pane-guide"));
+  };
+
   document.addEventListener("px:progress", () => {
     GV.syncFound();
+  });
+  document.addEventListener("px:caught", () => {
+    GV.syncCaught();
   });
 
   GV.onGameLoaded = () => {
@@ -346,6 +366,7 @@
     const pct = chs.length ? Math.round((doneCount / chs.length) * 100) : 0;
     const foundItems = items.filter((x) => PX.isFound(x.id)).length;
     const foundTrainers = trainers.filter((x) => PX.isFound(x.id)).length;
+    const caughtWild = catchList.filter((c) => PX.isCaught(c.species)).length;
 
     pane.innerHTML = `
       <div class="sg-head">
@@ -372,7 +393,7 @@
         ${renderWalkthroughBody(`<input type="checkbox" class="sg-ch-done" ${done.has(ch.id) ? "checked" : ""}/>`)}
         ${bossCards}
         ${recHtml}
-        ${catchList.length ? `<details class="card sg-det"><summary><span>🌿 Wild Pokémon here</span><small class="muted">${catchList.length}</small></summary><div class="sg-det-body"><div class="catch-list">${catchList.map(catchRow).join("")}</div></div></details>` : ""}
+        ${catchList.length ? `<details class="card sg-det" data-guide-sec="catches"><summary><span>🌿 Wild Pokémon here</span><small class="muted" data-role="catches-count">${caughtWild}/${catchList.length}</small></summary><div class="sg-det-body"><div class="catch-list">${catchList.map(catchRow).join("")}</div></div></details>` : ""}
         ${gifts.length ? `<details class="card sg-det"><summary><span>⭐ Gifts &amp; static encounters</span><small class="muted">${gifts.length}</small></summary><div class="sg-det-body">${gifts.map(giftRow).join("")}</div></details>` : ""}
         ${items.length ? `<details class="card sg-det" data-guide-sec="items"><summary><span>🎒 Items</span><small class="muted" data-role="items-count">${foundItems}/${items.length}</small></summary><div class="sg-det-body">${items.map(itemRow).join("")}</div></details>` : ""}
         ${shops.length ? `<details class="card sg-det"><summary><span>🛒 Shops</span><small class="muted">${shops.length}</small></summary><div class="sg-det-body">${shops.map(shopRow).join("")}</div></details>` : ""}
@@ -413,6 +434,7 @@
     } else {
       syncSidebarHeader();
       syncFoundIn($("sidebar-pane-guide"));
+      syncCaughtIn($("sidebar-pane-guide"));
       const sideChk = $("sidebar-pane-guide")?.querySelector(".sg-ch-done");
       if (sideChk) sideChk.checked = doneSet().has(GV.current);
     }
@@ -456,6 +478,7 @@
 
     const foundItems = items.filter((x) => PX.isFound(x.id)).length;
     const foundTrainers = trainers.filter((x) => PX.isFound(x.id)).length;
+    const caughtWild = catchList.filter((c) => PX.isCaught(c.species)).length;
 
     $("guide-main").innerHTML = `
       <div class="guide-chapter">
@@ -474,7 +497,7 @@
             ${recHtml}
           </div>
           <div class="guide-col-side">
-            ${catchList.length ? `<div class="card"><h3>🌿 Wild Pokémon here <small class="muted">${catchList.length}</small></h3><div class="catch-list">${catchList.map(catchRow).join("")}</div></div>` : ""}
+            ${catchList.length ? `<div class="card" data-guide-sec="catches"><h3>🌿 Wild Pokémon here <small class="muted" data-role="catches-count">${caughtWild}/${catchList.length}</small></h3><div class="catch-list">${catchList.map(catchRow).join("")}</div></div>` : ""}
             ${gifts.length ? `<div class="card"><h3>⭐ Gifts & static encounters</h3>${gifts.map(giftRow).join("")}</div>` : ""}
             ${items.length ? `<div class="card" data-guide-sec="items"><h3>🎒 Items <small class="muted" data-role="items-count">${foundItems}/${items.length}</small></h3>${items.map(itemRow).join("")}</div>` : ""}
             ${shops.length ? `<div class="card"><h3>🛒 Shops</h3>${shops.map(shopRow).join("")}</div>` : ""}
