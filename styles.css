@@ -70,9 +70,9 @@ img { image-rendering: pixelated; }
 .global-search input:focus { border-color: var(--accent); }
 .search-icon { position: absolute; left: 11px; top: 10px; font-size: 13px; opacity: .7; }
 .search-results { position: absolute; right: 0; top: 44px; width: min(460px, 92vw); max-height: 70vh; overflow: auto; background: var(--panel); border: 1px solid var(--line2); border-radius: 12px; box-shadow: 0 20px 50px -10px #000c; padding: 6px; }
-.sr-row { display: grid; grid-template-columns: 34px 1fr; grid-template-rows: auto auto; column-gap: 8px; width: 100%; text-align: left; border: 0; background: transparent; padding: 6px 8px; border-radius: 8px; align-items: center; }
+.sr-row { display: grid; grid-template-columns: 40px 1fr; grid-template-rows: auto auto; column-gap: 10px; width: 100%; text-align: left; border: 0; background: transparent; padding: 6px 8px; border-radius: 8px; align-items: center; }
 .sr-row:hover { background: var(--panel2); }
-.sr-row > img, .sr-row > .sr-emoji { grid-row: span 2; width: 32px; height: 32px; display: grid; place-items: center; font-size: 18px; }
+.sr-row > img, .sr-row > .sr-emoji { grid-row: span 2; width: 40px; height: 40px; object-fit: contain; display: grid; place-items: center; font-size: 18px; }
 .sr-title { font-weight: 600; font-size: 14px; }
 .sr-sub { color: var(--muted); font-size: 12px; }
 .sr-more { padding: 8px; color: var(--muted); font-size: 12px; text-align: center; }
@@ -310,9 +310,9 @@ body[data-view]:not([data-view="map"]) .map-only { display: none; }
 .pm-types { margin-top: 2px; display: flex; gap: 3px; }
 .pm-item { display: flex; align-items: center; gap: 2px; font-size: 11px; color: var(--muted); max-width: 120px; }
 .pm-moves { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
-.poke-icon { width: 32px; height: 32px; flex: 0 0 32px; margin: -4px 0; }
-.poke-icon.lg { width: 40px; height: 40px; flex-basis: 40px; }
-.poke-icon.sm { width: 24px; height: 24px; flex-basis: 24px; margin: -3px 0; }
+.poke-icon { width: 36px; height: 36px; flex: 0 0 36px; margin: -2px 0; object-fit: contain; }
+.poke-icon.lg { width: 48px; height: 48px; flex-basis: 48px; }
+.poke-icon.sm { width: 28px; height: 28px; flex-basis: 28px; margin: -2px 0; }
 .item-icon { width: 24px; height: 24px; flex: 0 0 24px; }
 .move-chip { font-size: 11px; padding: 2px 7px; border-radius: 6px; background: color-mix(in srgb, var(--tc) 22%, #0b1222); border: 1px solid color-mix(in srgb, var(--tc) 55%, transparent); white-space: nowrap; }
 .type-badge { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .02em; color: #fff; text-shadow: 0 1px 1px #0008; padding: 2px 9px; border-radius: 6px; background: var(--tc); text-transform: uppercase; margin-right: 3px; }
@@ -350,7 +350,7 @@ body[data-view]:not([data-view="map"]) .map-only { display: none; }
 .mon-card { display: flex; gap: 12px; align-items: center; }
 .mon-card-head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
 .mon-card-head .dex-link.big { margin-bottom: 0; }
-.front-sprite { width: 96px; height: 96px; }
+.front-sprite { width: 96px; height: 96px; object-fit: contain; }
 .dex-link.big { font-size: 16px; font-weight: 700; text-decoration: none; display: block; margin-bottom: 4px; }
 
 /* caught checklist toggle */
@@ -379,12 +379,13 @@ body[data-view]:not([data-view="map"]) .map-only { display: none; }
 .enc-row { display: flex; align-items: center; gap: 8px; padding: 7px 8px; border-radius: 8px; font-size: 13px; }
 .enc-row:hover { background: var(--panel2); }
 .enc-row-link { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; text-decoration: none; transition: opacity .15s; }
+.enc-row .poke-icon { width: 52px; height: 52px; flex: 0 0 52px; margin: 0; }
 .enc-row.is-caught .enc-row-link { opacity: .62; }
 .enc-row.is-caught:hover .enc-row-link { opacity: 1; }
 .enc-row.is-caught .enc-sp { color: var(--muted); text-decoration: line-through; }
 .enc-name { flex: 1; display: flex; flex-direction: column; font-weight: 600; min-width: 0; }
 .enc-lv { color: var(--muted); font-size: 11.5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.enc-meta { flex: none; width: 92px; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; align-self: flex-start; padding-top: 2px; }
+.enc-meta { flex: none; width: 82px; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; align-self: flex-start; padding-top: 2px; }
 .enc-rate { width: 100%; text-align: right; font-variant-numeric: tabular-nums; font-size: 13px; font-weight: 700; position: relative; }
 .enc-sub { display: flex; align-items: center; gap: 5px; }
 .rate-bar { display: block; height: 3px; border-radius: 3px; background: linear-gradient(90deg, var(--accent) var(--r), var(--line) var(--r)); margin-bottom: 2px; }
@@ -426,7 +427,8 @@ body[data-view]:not([data-view="map"]) .map-only { display: none; }
 .dex-row { display: flex; align-items: center; gap: 6px; padding: 2px 6px; border-radius: 8px; font-size: 14px; }
 .dex-row:hover { background: var(--panel2); }
 .dex-row.active { background: color-mix(in srgb, var(--accent) 18%, transparent); box-shadow: inset 3px 0 0 var(--accent); }
-.dex-row-link { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 2px 0; text-decoration: none; }
+.dex-row-link { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 3px 0; text-decoration: none; }
+.dex-row .poke-icon { width: 40px; height: 40px; flex: 0 0 40px; margin: -2px 0; }
 .dex-row.unavail:not(.is-caught) .dex-name { color: var(--muted); }
 .dex-no { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; width: 34px; flex: none; }
 .dex-name { flex: 1; font-weight: 500; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -435,7 +437,7 @@ body[data-view]:not([data-view="map"]) .map-only { display: none; }
 .dex-detail { max-width: 1100px; margin: 0 auto; }
 .dex-hero { display: flex; gap: 24px; align-items: center; background: linear-gradient(135deg, color-mix(in srgb, var(--t1) 30%, var(--panel)), color-mix(in srgb, var(--t2) 18%, var(--panel)) 70%); }
 .dex-hero-art { width: 192px; height: 192px; flex: 0 0 192px; display: grid; place-items: center; background: radial-gradient(circle, #ffffff18, transparent 70%); border-radius: 50%; }
-.dex-hero-art img { width: 192px; height: 192px; }
+.dex-hero-art img { width: 192px; height: 192px; object-fit: contain; }
 .dex-hero-no { color: var(--muted); font-size: 13px; }
 .dex-hero h1 { margin: 2px 0 8px; font-size: 32px; }
 .flavor { font-size: 14px; line-height: 1.55; color: #cbd5e1; max-width: 640px; }
@@ -468,7 +470,7 @@ body[data-view]:not([data-view="map"]) .map-only { display: none; }
 .evo-mon.cur { background: color-mix(in srgb, var(--accent) 16%, transparent); }
 .evo-caught { display: none; position: absolute; top: 4px; right: 4px; width: 16px; height: 16px; border-radius: 50%; background: var(--good); color: #052e16; font-size: 10px; font-weight: 900; place-items: center; line-height: 1; }
 .evo-mon.is-caught .evo-caught { display: grid; }
-.evo-sprite { width: 72px; height: 72px; }
+.evo-sprite { width: 84px; height: 84px; object-fit: contain; }
 .move-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .move-table th { text-align: left; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; padding: 6px; border-bottom: 1px solid var(--line); }
 .move-table td { padding: 5px 6px; border-bottom: 1px solid #1a2540; }
@@ -484,7 +486,7 @@ body[data-view]:not([data-view="map"]) .map-only { display: none; }
 .team-slots { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; margin-bottom: 14px; }
 .slot { background: var(--panel); border: 1px dashed var(--line2); border-radius: 14px; min-height: 170px; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 10px; position: relative; text-align: center; gap: 4px; }
 .slot.filled { border-style: solid; background: linear-gradient(160deg, color-mix(in srgb, var(--t1) 25%, var(--panel)), color-mix(in srgb, var(--t2) 15%, var(--panel))); }
-.slot img { width: 96px; height: 96px; }
+.slot img { width: 108px; height: 108px; object-fit: contain; }
 .slot-name { font-weight: 700; }
 .slot-x { position: absolute; top: 6px; right: 6px; border: 0; background: #0006; border-radius: 6px; width: 22px; height: 22px; font-size: 11px; }
 .slot-input { font-size: 13px; }
@@ -508,7 +510,7 @@ body[data-view]:not([data-view="map"]) .map-only { display: none; }
 .sugg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; margin-top: 8px; }
 .sugg { display: flex; gap: 8px; align-items: center; background: var(--bg2); border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; }
 .sugg > div { flex: 1; min-width: 0; font-size: 13px; }
-.sugg-img { width: 56px; height: 56px; }
+.sugg-img { width: 60px; height: 60px; object-fit: contain; }
 .boss-table td.mu { display: table-cell; line-height: 1.1; }
 .boss-table td.mu span { display: block; font-weight: 700; }
 .boss-table td.mu small { color: var(--muted); }
@@ -591,13 +593,14 @@ body[data-view]:not([data-view="map"]) .map-only { display: none; }
 .boss-name { font-size: 18px; font-weight: 700; }
 .rec-list { display: flex; flex-direction: column; gap: 8px; }
 .rec { display: flex; gap: 10px; align-items: center; font-size: 14px; }
-.rec-img { width: 64px; height: 64px; flex: 0 0 64px; }
+.rec-img { width: 68px; height: 68px; flex: 0 0 68px; object-fit: contain; }
 .rec a { text-decoration: none; }
 .catch-list { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 8px; }
 .catch-row { display: flex; align-items: flex-start; gap: 6px; font-size: 13px; padding: 6px; border-radius: 8px; min-width: 0; }
-.catch-row .caught-chk { margin-top: 6px; }
+.catch-row .caught-chk { margin-top: 12px; }
 .catch-row-link { flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: 8px; text-decoration: none; transition: opacity .15s; }
-.catch-row-link > .poke-icon, .catch-row-link > img { flex: none; margin-top: 2px; }
+.catch-row .poke-icon { width: 46px; height: 46px; flex: 0 0 46px; margin: 0; }
+.catch-row-link > .poke-icon, .catch-row-link > img { flex: none; margin-top: 0; }
 .catch-row.is-caught .catch-row-link { opacity: .62; }
 .catch-row.is-caught:hover .catch-row-link { opacity: 1; }
 .catch-row.is-caught .cr-sp { color: var(--muted); text-decoration: line-through; }
@@ -747,13 +750,14 @@ body { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 .team-tabs.sub { margin-top: 6px; }
 .team-tabs.sub > .tabs .tab { font-size: 11px; padding: 4px 9px; }
 .shop-tag { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 999px; font-size: 10.5px; color: var(--muted); border: 1px solid var(--line); vertical-align: 1px; }
-/* Scarlet: high-resolution art, so smooth instead of pixelated */
-img[src*="sprites/sv/"], body[data-game="sv"] .pixel-tiles, body[data-game="sv"] .leaflet-tile { image-rendering: auto; }
-/* Leaflet unsets max-width on marker images, so these large icons need a fixed size */
+/* Scarlet & Sword: high-resolution 3D Pokémon renders and smooth map tiles */
+img[src*="sprites/sv/"], img[src*="sprites/sword/pokemon/"],
+body[data-game="sv"] .pixel-tiles, body[data-game="sv"] .leaflet-tile,
+body[data-game="sword"] .pixel-tiles, body[data-game="sword"] .leaflet-tile { image-rendering: auto; }
+/* Leaflet unsets max-width on marker images, so high-res icons need a fixed size */
 body[data-game="sv"] .mk img { width: 24px; height: 24px; object-fit: contain; margin-top: 0; }
 body[data-game="sv"] .mk.cat-pokemon img { width: 26px; height: 26px; margin: 0; }
-/* Sword: 3D-rendered map tiles are smooth, its small Pokémon and item icons stay pixelated */
-body[data-game="sword"] .pixel-tiles, body[data-game="sword"] .leaflet-tile { image-rendering: auto; }
+body[data-game="sword"] .mk img[src*="sprites/sword/pokemon/"] { width: 26px; height: 26px; object-fit: contain; margin: 0; }
 .tera-pill { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--muted); }
 .tera-pill .type-badge { margin-right: 0; }
 .enc-tag { font-size: 10.5px; color: var(--muted); border: 1px solid var(--line2); border-radius: 5px; padding: 0 5px; white-space: nowrap; }

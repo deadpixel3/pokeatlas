@@ -208,14 +208,14 @@
   PX.iconUrl = (name) => {
     const p = PX.species(name);
     if (!p) return "";
-    if (/^(sv|sword)$/.test(PX.state.game)) return `assets/sprites/${PX.state.game}/pokemon/${p.spriteKey}.webp`;
+    if (/^(sv|sword)$/.test(PX.state.game)) return `assets/sprites/${PX.state.game}/pokemon/${p.spriteKey}.webp?v=2`;
     if (p.spriteKey && p.spriteKey.includes("_")) return `assets/sprites/lgpe/icons/${p.spriteKey}.png`;
     return `assets/sprites/pokemon/icons/${p.nat}.png`;
   };
   PX.frontUrl = (name) => {
     const p = PX.species(name);
     if (!p) return "";
-    if (/^(sv|sword)$/.test(PX.state.game)) return `assets/sprites/${PX.state.game}/pokemon/${p.spriteKey}.webp`;
+    if (/^(sv|sword)$/.test(PX.state.game)) return `assets/sprites/${PX.state.game}/pokemon/${p.spriteKey}.webp?v=2`;
     if (p.spriteKey && p.spriteKey.includes("_")) return `assets/sprites/lgpe/front/${p.spriteKey}.png`;
     return `assets/sprites/pokemon/front/${p.nat}.png`;
   };
@@ -224,8 +224,12 @@
     const m = /^(.+?) · (.+)$/.exec(String(name || ""));
     return m ? `${PX.esc(m[1])} <small class="shop-tag">${PX.esc(m[2])}</small>` : PX.esc(name);
   };
-  PX.assetUrl = (src) =>
-    src && src.startsWith("assets/sprites/items/") && !src.includes("?") ? `${src}?v=${PX.BUILD}` : src;
+  PX.assetUrl = (src) => {
+    if (!src || src.includes("?")) return src;
+    if (src.startsWith("assets/sprites/items/")) return `${src}?v=${PX.BUILD}`;
+    if (/^assets\/sprites\/(sword|sv)\/pokemon\//.test(src)) return `${src}?v=2`;
+    return src;
+  };
   PX.itemIconUrl = (name) => {
     let n = String(name || "")
       .replace(/^Inside [^:]*:\s*/i, "") // strip the "Inside <building>:" prefix of interior markers
