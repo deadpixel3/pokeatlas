@@ -31,6 +31,11 @@
     showZones: true,
     sidebarCollapsed: false,
     sidebarTab: "guide",
+    encHideCaught: false,
+    encSort: "rate_desc",
+    encWeather: {}, // game -> weather/time key or ""
+    encShowMatchups: false,
+    encHideLocked: false,
   };
 
   PX.CATEGORIES = {
@@ -98,12 +103,27 @@
     String(s || "").toLowerCase().replace(/♀/g, "f").replace(/♂/g, "m").replace(/é/g, "e").replace(/[^a-z0-9]/g, "");
   PX.slug = (s) => String(s || "").toLowerCase().replace(/é/g, "e").replace(/[^a-z0-9]/g, "");
 
-  PX.toast = (msg) => {
+  PX.toast = (msg, action = null) => {
     const t = PX.$("toast");
-    t.textContent = msg;
+    t.innerHTML = "";
+    const span = document.createElement("span");
+    span.textContent = msg;
+    t.appendChild(span);
+    if (action && action.label && typeof action.onClick === "function") {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "toast-action";
+      btn.textContent = action.label;
+      btn.addEventListener("click", () => {
+        clearTimeout(PX._toastT);
+        t.classList.add("hidden");
+        action.onClick();
+      });
+      t.appendChild(btn);
+    }
     t.classList.remove("hidden");
     clearTimeout(PX._toastT);
-    PX._toastT = setTimeout(() => t.classList.add("hidden"), 2200);
+    PX._toastT = setTimeout(() => t.classList.add("hidden"), action ? 3800 : 2200);
   };
 
   // ---------- Dex lookups ----------
@@ -415,6 +435,11 @@
       PX.state.ver = prefs.ver || "BOTH";
       PX.state.sidebarCollapsed = !!prefs.sidebarCollapsed;
       PX.state.sidebarTab = prefs.sidebarTab === "filters" ? "filters" : "guide";
+      PX.state.encHideCaught = !!prefs.encHideCaught;
+      PX.state.encSort = prefs.encSort || "rate_desc";
+      PX.state.encWeather = prefs.encWeather && typeof prefs.encWeather === "object" ? { ...prefs.encWeather } : {};
+      PX.state.encShowMatchups = !!prefs.encShowMatchups;
+      PX.state.encHideLocked = !!prefs.encHideLocked;
     } catch (_) {}
   };
   PX.saveProgress = () => {
@@ -445,6 +470,11 @@
           ver: PX.state.ver,
           sidebarCollapsed: PX.state.sidebarCollapsed,
           sidebarTab: PX.state.sidebarTab,
+          encHideCaught: PX.state.encHideCaught,
+          encSort: PX.state.encSort,
+          encWeather: PX.state.encWeather,
+          encShowMatchups: PX.state.encShowMatchups,
+          encHideLocked: PX.state.encHideLocked,
         })
       );
     } catch (_) {}
@@ -514,8 +544,100 @@
     document.dispatchEvent(new CustomEvent("px:drawerclose"));
   };
 
-  // ---------- Encounters table ----------
-  PX.encLabel = (method) => (/^(sv|sword)$/.test(PX.state.game) && { land: "🌿 On land", water: "🌊 In water", sky: "☁️ Flying" }[method]) || PX.ENC_LABELS[method] || method;
+  // ---------- Clean SVG icons (no emoji chrome) ----------
+  PX.SVG = {
+    any: '<circle cx="12" cy="12" r="8" stroke-dasharray="2.5 2.5"/><circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"/>',
+    clear: '<circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.3M12 19.2v2.3M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2.5 12h2.3M19.2 12h2.3M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6"/>',
+    clouds: '<path d="M6.5 18h10.2a4.3 4.3 0 0 0 .7-8.5A5.5 5.5 0 0 0 6.8 8.3 3.9 3.9 0 0 0 6.5 18z"/>',
+    rain: '<path d="M6.2 14.5h10.8a3.8 3.8 0 0 0 .6-7.5A5 5 0 0 0 8 6.1a3.5 3.5 0 0 0-1.8 8.4z"/><path d="M8.5 17.5l-1 3M12.5 17.5l-1 3M16.5 17.5l-1 3"/>',
+    thunderstorm: '<path d="M6.2 14h10.8a3.8 3.8 0 0 0 .6-7.5A5 5 0 0 0 8 5.6a3.5 3.5 0 0 0-1.8 8.4z"/><path d="M13 13.5l-2.5 4.2h2.8L11.5 21.5"/>',
+    "strong sun": '<circle cx="12" cy="12" r="5" fill="currentColor" fill-opacity=".22"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.2 2.2M16.9 16.9l2.2 2.2M19.1 4.9l-2.2 2.2M7.1 16.9l-2.2 2.2"/>',
+    snow: '<path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9M9.5 4.8L12 7l2.5-2.2M9.5 19.2L12 17l2.5 2.2"/>',
+    snowstorm: '<path d="M3.5 8.5h11a2.5 2.5 0 1 0-2.4-3M3.5 13h14a2.5 2.5 0 1 1-2.4 3"/><circle cx="7" cy="17.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="12" cy="18.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="17.5" cy="8.5" r="1.2" fill="currentColor" stroke="none"/>',
+    sandstorm: '<path d="M3 9c2.5-2 5.5-2 8 0s5.5 2 8 0M4 14c2.5-1.8 5.5-1.8 8 0s5.5 1.8 8 0"/><circle cx="6.5" cy="18" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="18.5" r="1" fill="currentColor" stroke="none"/><circle cx="17.5" cy="17.5" r="1" fill="currentColor" stroke="none"/>',
+    fog: '<path d="M3.5 8h17M5 12h14M3.5 16h17M7 20h10"/>',
+    morning: '<path d="M4 18h16M7 18a5 5 0 0 1 10 0M12 6v3M6.3 10.3l2 2M17.7 10.3l-2 2"/>',
+    day: '<circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.3M12 19.2v2.3M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2.5 12h2.3M19.2 12h2.3M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6"/>',
+    evening: '<path d="M4 17h16M7 17a5 5 0 0 1 10 0M4 20.5h16M12 8v2.5"/>',
+    night: '<path d="M19.5 14.8A7.8 7.8 0 0 1 9.2 4.5a7.8 7.8 0 1 0 10.3 10.3z"/>',
+    land: '<path d="M4 19h16"/><path d="M12 19V7"/><path d="M12 19c-1.2-4.2-3.4-7-6-8.5"/><path d="M12 19c1.2-4.2 3.4-7 6-8.5"/>',
+    hidden: '<path d="M12 5v8"/><circle cx="12" cy="17.5" r="1.2" fill="currentColor" stroke="none"/>',
+    water: '<path d="M3 10c2-1.8 4-1.8 6 0s4 1.8 6 0 4-1.8 6 0M3 15.5c2-1.8 4-1.8 6 0s4 1.8 6 0 4-1.8 6 0"/>',
+    fishing: '<path d="M7 20V7a4 4 0 0 1 8 0v4"/><path d="M15 11v4a3 3 0 0 1-6 0v-1"/>',
+    sky: '<path d="M3 13c3-4 6-4 9 0 3-4 6-4 9 0"/><path d="M6 17c2-2 4-2 6 0 2-2 4-2 6 0"/>',
+    tree: '<path d="M12 3l6 8h-3.5l4.5 6H5l4.5-6H6z"/><path d="M12 17v4"/>',
+    rock: '<path d="M5 18l3-9 5-4 6 5-2 8z"/>',
+    rare: '<path d="M12 3l2.2 6.2L20.5 12l-6.3 2.8L12 21l-2.2-6.2L3.5 12l6.3-2.8z"/>',
+    eyeOff: '<path d="M3 3l18 18M10.6 10.6a2.5 2.5 0 0 0 3.4 3.4M9.9 5.2A9.8 9.8 0 0 1 12 5c5.2 0 8.8 4.4 9.5 7-.3 1.1-1.3 2.9-3 4.3M6.3 6.3C4.2 7.8 3 10 2.5 12c.7 2.6 4.3 7 9.5 7 1.4 0 2.8-.3 4-.9"/>',
+    shield: '<path d="M12 3l7 3v5.5c0 4.5-3 7.8-7 9.5-4-1.7-7-5-7-9.5V6z"/>',
+    sort: '<path d="M7 4v16M7 20l-3-3M7 20l3-3M14 7h6M14 12h4.5M14 17h3"/>',
+    lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+    chevron: '<polyline points="6 9 12 15 18 9"/>',
+    pin: '<path d="M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10z"/><circle cx="12" cy="11" r="2.2"/>',
+    check: '<polyline points="4.5 12.5 9.5 17.5 19.5 7.5"/>',
+  };
+  PX.svg = (name, size = 14, cls = "") =>
+    `<svg class="px-ico${cls ? " " + cls : ""}" viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PX.SVG[name] || PX.SVG.any}</svg>`;
+
+  PX.SWORD_WEATHERS = [
+    { key: "clear", short: "Clear", label: "Clear", icon: "clear" },
+    { key: "clouds", short: "Clouds", label: "Overcast", icon: "clouds" },
+    { key: "rain", short: "Rain", label: "Rain", icon: "rain" },
+    { key: "thunderstorm", short: "Storm", label: "Thunderstorm", icon: "thunderstorm" },
+    { key: "strong sun", short: "Sun", label: "Harsh Sun", icon: "strong sun" },
+    { key: "snow", short: "Snow", label: "Snow", icon: "snow" },
+    { key: "snowstorm", short: "Blizzard", label: "Snowstorm", icon: "snowstorm" },
+    { key: "sandstorm", short: "Sand", label: "Sandstorm", icon: "sandstorm" },
+    { key: "fog", short: "Fog", label: "Fog", icon: "fog" },
+  ];
+  PX.SWORD_WEATHER_MAP = Object.fromEntries(PX.SWORD_WEATHERS.map((w) => [w.key, w]));
+  PX.SV_TIMES = [
+    { key: "Morning", short: "Morning", label: "Morning", icon: "morning" },
+    { key: "Day", short: "Day", label: "Day", icon: "day" },
+    { key: "Evening", short: "Evening", label: "Evening", icon: "evening" },
+    { key: "Night", short: "Night", label: "Night", icon: "night" },
+  ];
+  PX.HGSS_TIMES = [
+    { key: "Morning", short: "Morning", label: "Morning", icon: "morning", method: "land_morn" },
+    { key: "Day", short: "Day", label: "Day", icon: "day", method: "land_day" },
+    { key: "Night", short: "Night", label: "Night", icon: "night", method: "land_nite" },
+  ];
+
+  // ---------- Encounters table & explorer ----------
+  PX.ENC_METHOD_META = {
+    land: { short: "Land", label: "Grass & Cave", swordLabel: "On land", swordShort: "Land", icon: "land" },
+    land_morn: { short: "Morning", label: "Morning Grass", icon: "morning" },
+    land_day: { short: "Day", label: "Day Grass", icon: "day" },
+    land_nite: { short: "Night", label: "Night Grass", icon: "night" },
+    hidden: { short: "Hidden", label: "Hidden in grass", icon: "hidden" },
+    beach: { short: "Beach", label: "Beach", icon: "water" },
+    puddle: { short: "Puddles", label: "Puddles", icon: "rain" },
+    rare: { short: "Rare", label: "Rare Spawns (Lure / Combo)", icon: "rare" },
+    water: { short: "Water", label: "Surfing", swordLabel: "In water", icon: "water" },
+    rare_water: { short: "Rare water", label: "Rare Water Spawns", icon: "rare" },
+    sky: { short: "Flying", label: "Sky (Post-Game)", swordLabel: "Flying", icon: "sky" },
+    rare_sky: { short: "Rare sky", label: "Rare Sky Spawns", icon: "rare" },
+    rock_smash: { short: "Rock Smash", label: "Rock Smash", icon: "rock" },
+    headbutt: { short: "Headbutt", label: "Headbutt Trees", icon: "tree" },
+    old_rod: { short: "Old Rod", label: "Old Rod", icon: "fishing" },
+    good_rod: { short: "Good Rod", label: "Good Rod", icon: "fishing" },
+    super_rod: { short: "Super Rod", label: "Super Rod", icon: "fishing" },
+    special_fishing: { short: "Special", label: "Special Fishing (6 tiles)", icon: "fishing" },
+    fishing: { short: "Fishing", label: "Fishing", icon: "fishing" },
+    tree: { short: "Trees", label: "Shaking trees", icon: "tree" },
+  };
+  PX.encLabel = (method) => {
+    const m = PX.ENC_METHOD_META[method];
+    if (m) return (/^(sv|sword)$/.test(PX.state.game) && m.swordLabel) || m.label;
+    return PX.ENC_LABELS[method] || method;
+  };
+  PX.encShortLabel = (method) => {
+    const m = PX.ENC_METHOD_META[method];
+    if (m) return (/^(sv|sword)$/.test(PX.state.game) && (m.swordShort || m.swordLabel)) || m.short;
+    return method;
+  };
+  PX.encMethodIcon = (method) => (PX.ENC_METHOD_META[method] && PX.ENC_METHOD_META[method].icon) || "land";
+
   PX.zoneEncounterSpecies = (z, ver) => {
     const enc = (z && z.encounters) || {};
     const versions = Object.keys(enc);
@@ -527,14 +649,33 @@
         for (const s of slots || []) if (s && s.species) keys.add(PX.norm(s.species));
     return [...keys];
   };
-  PX.encounterHtml = (z, ver) => {
-    const enc = z.encounters || {};
+
+  const ENC_ORDER = ["land", "land_morn", "land_day", "land_nite", "hidden", "beach", "puddle", "rare", "water", "rare_water", "sky", "rare_sky", "rock_smash", "headbutt", "old_rod", "good_rod", "super_rod", "special_fishing", "fishing", "tree"];
+
+  function parseWhenTokens(raw, game) {
+    if (!raw) return null;
+    const sep = game === "sword" ? "," : "/";
+    const list = String(raw)
+      .split(sep)
+      .map((s) => (game === "sword" ? s.trim().toLowerCase() : s.trim()))
+      .filter(Boolean);
+    return list.length ? list : null;
+  }
+
+  PX.zoneEncounterData = (z, ver) => {
+    const game = PX.state.game;
+    const enc = (z && z.encounters) || {};
     const versions = Object.keys(enc);
     const multi = versions.length > 1;
-    const order = ["land", "land_morn", "land_day", "land_nite", "hidden", "beach", "puddle", "rare", "water", "rare_water", "sky", "rare_sky", "rock_smash", "headbutt", "old_rod", "good_rod", "super_rod", "special_fishing", "fishing", "tree"];
     const showVers = multi && ver === "BOTH" ? versions : multi ? [ver] : versions;
-    let html = "";
-    for (const method of order) {
+    const entries = [];
+    const methodsPresent = [];
+    const methodNotes = {};
+    let hasWhen = false;
+    let hasLocked = false;
+    let hasHgssTime = false;
+
+    for (const method of ENC_ORDER) {
       const rows = new Map();
       for (const v of showVers) {
         for (const s of (enc[v] && enc[v][method]) || []) {
@@ -544,56 +685,377 @@
         }
       }
       if (!rows.size) continue;
-      const isRareGroup = method === "rare" || method === "rare_water" || method === "rare_sky";
-      const list = [...rows.values()].sort((a, b) => {
-        const ra = Math.max(...Object.values(a.per).map((s) => s.rate));
-        const rb = Math.max(...Object.values(b.per).map((s) => s.rate));
-        return rb - ra;
-      });
-      html += `<div class="enc-group${isRareGroup ? " is-rare" : ""}"><div class="enc-group-title">${PX.encLabel(method)}</div>
-        <div class="enc-list">${list
-          .map((r) => {
-            const ss = Object.values(r.per);
-            const mn = Math.min(...ss.map((s) => s.min));
-            const mx = Math.max(...ss.map((s) => s.max));
-            const hasLure = ss.some((s) => s.lure);
-            const rateLabels = showVers.map((v) => (r.per[v] ? (r.per[v].rateLabel || `${r.per[v].rate}%`) : null));
-            const uniqLabels = [...new Set(rateLabels.filter((x) => x !== null))];
-            const rateStr = uniqLabels.length === 1 ? uniqLabels[0] : rateLabels.map((x) => (x === null ? "—" : x)).join(" / ");
-            const maxRate = Math.max(...ss.map((s) => s.rate || 0));
-            const lureBadge = isRareGroup
-              ? `<span class="lure-pill rare" title="Rare Spawn — use a Lure and/or Catch Combo">🧪 Lure / Combo</span>`
-              : hasLure
-              ? `<span class="lure-pill" title="1% rare slot — Lure boosts spawn rate">🧪 Lure</span>`
-              : "";
-            const extra = [...new Set(ss.flatMap((s) => [s.when && `${PX.state.game === "sword" ? "⛅" : "🕑"} ${s.when}`, s.need && `🔒 ${s.need}`]).filter(Boolean))]
-              .map((x) => `<span class="enc-tag">${PX.esc(x)}</span>`)
-              .join("");
-            const pills =
-              multi && ver === "BOTH"
-                ? `<span class="ver-pills">${versions.map((v) => `<span class="ver-pill ${v.toLowerCase()} ${r.per[v] ? "on" : "off"}">${v}</span>`).join("")}</span>`
-                : "";
-            const caught = PX.isCaught(r.species);
-            return `<div class="enc-row${caught ? " is-caught" : ""}" data-caught-row="${PX.esc(PX.norm(r.species))}">
-              ${PX.caughtCheckHtml(r.species)}
-              <a href="#" class="enc-row-link dex-link" data-species="${PX.esc(r.species)}">
-                ${PX.pokeIcon(r.species)}
-                <span class="enc-name"><span class="enc-title"><span class="enc-sp">${PX.esc(r.species)}</span><span class="enc-types">${PX.typeBadges(r.species)}</span>${lureBadge}${extra}</span>${PX.weakOf(r.species, { tag: "span" })}</span>
-                <span class="enc-meta">
-                  <span class="enc-rate${isRareGroup ? " rare-rate" : ""}"><span class="rate-bar" style="--r:${Math.min(100, maxRate)}%"></span>${PX.esc(rateStr)}</span>
-                  <span class="enc-sub"><span class="enc-lv">Lv. ${mn === mx ? mn : mn + "–" + mx}</span>${pills}</span>
-                </span>
-              </a>
-            </div>`;
-          })
-          .join("")}</div>${[...new Set(list.flatMap((r) => Object.values(r.per).map((s) => s.note).filter(Boolean)))]
-          .map((n) => `<div class="note">${PX.esc(n)}</div>`)
-          .join("")}</div>`;
+      methodsPresent.push(method);
+      if (game === "hgss" && (method === "land_morn" || method === "land_day" || method === "land_nite")) {
+        hasHgssTime = true;
+      }
+      const notes = new Set();
+      for (const r of rows.values()) {
+        const ss = Object.values(r.per);
+        const mn = Math.min(...ss.map((s) => s.min));
+        const mx = Math.max(...ss.map((s) => s.max));
+        const hasLure = ss.some((s) => s.lure);
+        const rateLabels = showVers.map((v) => (r.per[v] ? r.per[v].rateLabel || `${r.per[v].rate}%` : null));
+        const uniqLabels = [...new Set(rateLabels.filter((x) => x !== null))];
+        const rateStr = uniqLabels.length === 1 ? uniqLabels[0] : rateLabels.map((x) => (x === null ? "-" : x)).join(" / ");
+        const maxRate = Math.max(...ss.map((s) => s.rate || 0));
+        const rawWhens = [...new Set(ss.map((s) => s.when).filter(Boolean))];
+        const whenTokens = rawWhens.length
+          ? [...new Set(rawWhens.flatMap((w) => parseWhenTokens(w, game) || []))]
+          : null;
+        if (whenTokens && whenTokens.length) hasWhen = true;
+        const needs = [...new Set(ss.map((s) => s.need).filter(Boolean))];
+        if (needs.length) hasLocked = true;
+        for (const s of ss) if (s.note) notes.add(s.note);
+        const spObj = PX.species(r.species);
+        let hgssTime = null;
+        if (game === "hgss") {
+          if (method === "land_morn") hgssTime = ["Morning"];
+          else if (method === "land_day") hgssTime = ["Day"];
+          else if (method === "land_nite") hgssTime = ["Night"];
+        }
+        entries.push({
+          method,
+          isRare: method === "rare" || method === "rare_water" || method === "rare_sky",
+          species: r.species,
+          norm: PX.norm(r.species),
+          nat: spObj ? spObj.nat : 9999,
+          per: r.per,
+          min: mn,
+          max: mx,
+          hasLure,
+          rateStr,
+          maxRate,
+          whenTokens: hgssTime || whenTokens,
+          needs,
+        });
+      }
+      if (notes.size) methodNotes[method] = [...notes];
     }
-    if (html && PX.state.game === "sv") html += `<div class="note">Rates are estimates: each species' share of the spawn weight across the whole area.</div>`;
-    if (html && PX.state.game === "sword") html += `<div class="note">Pokémon you can see come from the game's own spawn chances, averaged over the area's spawn spots. A range means the chance changes with the weather. ⛅ lists the weathers it needs.</div>`;
-    if (z.note) html += `<div class="note">${PX.esc(z.note)}</div>`;
-    return html || `<div class="muted">No wild Pokémon in this area.</div>`;
+
+    let condKind = null;
+    let condOptions = [];
+    if (game === "sword" && hasWhen) {
+      condKind = "weather";
+      condOptions = PX.SWORD_WEATHERS;
+    } else if (game === "sv" && hasWhen) {
+      condKind = "time";
+      condOptions = PX.SV_TIMES;
+    } else if (game === "hgss" && hasHgssTime) {
+      condKind = "time";
+      condOptions = PX.HGSS_TIMES;
+    }
+    return { entries, methodsPresent, methodNotes, versions, multi, showVers, condKind, condOptions, hasLocked };
+  };
+
+  function sortEncEntries(list, sortKey) {
+    const arr = [...list];
+    const cmpName = (a, b) => a.species.localeCompare(b.species);
+    arr.sort((a, b) => {
+      if (sortKey === "rate_asc") return a.maxRate - b.maxRate || a.min - b.min || cmpName(a, b);
+      if (sortKey === "uncaught") {
+        const ca = PX.isCaught(a.species) ? 1 : 0;
+        const cb = PX.isCaught(b.species) ? 1 : 0;
+        return ca - cb || b.maxRate - a.maxRate || cmpName(a, b);
+      }
+      if (sortKey === "name") return cmpName(a, b);
+      if (sortKey === "level_asc") return a.min - b.min || a.max - b.max || b.maxRate - a.maxRate || cmpName(a, b);
+      if (sortKey === "level_desc") return b.max - a.max || b.min - a.min || b.maxRate - a.maxRate || cmpName(a, b);
+      if (sortKey === "dex") return a.nat - b.nat || cmpName(a, b);
+      return b.maxRate - a.maxRate || cmpName(a, b);
+    });
+    return arr;
+  }
+
+  function renderConditionMeta(entry, condKind, activeCond, clickable) {
+    const game = PX.state.game;
+    if (!condKind) return "";
+    if (!entry.whenTokens || !entry.whenTokens.length) {
+      return `<span class="enc-cond all">${condKind === "weather" ? "All weather" : "All day"}</span>`;
+    }
+    const tokens = entry.whenTokens;
+    const map = game === "sword" ? PX.SWORD_WEATHER_MAP : null;
+    const fmt = (k) => {
+      const m = map && map[k];
+      return { key: k, label: m ? m.short : k, title: m ? m.label : k, icon: m ? m.icon : k.toLowerCase() };
+    };
+    // When filtered to a matching weather/time, show the active match cleanly + "+N more"
+    if (activeCond && tokens.includes(activeCond)) {
+      const cur = fmt(activeCond);
+      const others = tokens.filter((t) => t !== activeCond).map((t) => fmt(t).title);
+      const more = others.length ? `<span class="enc-cond-more" title="Also in: ${PX.esc(others.join(", "))}">+${others.length}</span>` : "";
+      return `<span class="enc-cond match" title="${PX.esc(tokens.map((t) => fmt(t).title).join(", "))}">${PX.svg(cur.icon, 12)}<span>${PX.esc(cur.label)}</span>${more}</span>`;
+    }
+    // In "Other weather" or "Any": show up to 3 chips (clickable when in "Other weather" to jump straight to that weather)
+    const maxShow = clickable ? 3 : 2;
+    const shown = tokens.slice(0, maxShow).map(fmt);
+    const rest = tokens.slice(maxShow).map(fmt);
+    const chipHtml = shown
+      .map((item) =>
+        clickable
+          ? `<button type="button" class="enc-cond pick" data-pick-weather="${PX.esc(item.key)}" title="Switch to ${PX.esc(item.title)}">${PX.svg(item.icon, 12)}<span>${PX.esc(item.label)}</span></button>`
+          : `<button type="button" class="enc-cond" data-pick-weather="${PX.esc(item.key)}" title="Filter by ${PX.esc(item.title)}">${PX.svg(item.icon, 12)}<span>${PX.esc(item.label)}</span></button>`
+      )
+      .join("");
+    const moreHtml = rest.length
+      ? `<span class="enc-cond-more" title="${PX.esc(rest.map((r) => r.title).join(", "))}">+${rest.length}</span>`
+      : "";
+    return `<span class="enc-conds">${chipHtml}${moreHtml}</span>`;
+  }
+
+  PX.encounterHtml = (z, ver, opts = {}) => {
+    const model = PX.zoneEncounterData(z, ver);
+    if (!model.entries.length) return `<div class="enc-empty-state"><p>No wild Pokémon in this area.</p></div>`;
+
+    const game = PX.state.game;
+    const hideCaught = opts.hideCaught !== undefined ? !!opts.hideCaught : !!PX.state.encHideCaught;
+    const hideLocked = opts.hideLocked !== undefined ? !!opts.hideLocked : !!PX.state.encHideLocked;
+    const sortKey = opts.sort || PX.state.encSort || "rate_desc";
+    const showMatchups = opts.showMatchups !== undefined ? !!opts.showMatchups : !!PX.state.encShowMatchups;
+    const rawCond = opts.weather !== undefined ? opts.weather : (PX.state.encWeather && PX.state.encWeather[game]) || "";
+    const validCondKeys = new Set(model.condOptions.map((c) => c.key));
+    const activeCond = model.condKind && validCondKeys.has(rawCond) ? rawCond : "";
+    const activeMethod = opts.method && model.methodsPresent.includes(opts.method) ? opts.method : "all";
+
+    const matchesCond = (e, cond) => !cond || !e.whenTokens || e.whenTokens.includes(cond);
+    const matchesLock = (e) => !hideLocked || !e.needs.length;
+    const isObtainable = (e) => matchesCond(e, activeCond) && matchesLock(e);
+
+    // Filter by method for list rendering
+    const methodScoped = activeMethod === "all" ? model.entries : model.entries.filter((e) => e.method === activeMethod);
+
+    // Compute counts per weather/time (unique species matching method + hideCaught + hideLocked)
+    const condCounts = {};
+    let anyCondSpecies = new Set();
+    for (const e of methodScoped) {
+      if (hideCaught && PX.isCaught(e.species)) continue;
+      if (!matchesLock(e)) continue;
+      anyCondSpecies.add(e.norm);
+    }
+    if (model.condKind) {
+      for (const opt of model.condOptions) {
+        const s = new Set();
+        for (const e of methodScoped) {
+          if (hideCaught && PX.isCaught(e.species)) continue;
+          if (!matchesLock(e)) continue;
+          if (matchesCond(e, opt.key)) s.add(e.norm);
+        }
+        condCounts[opt.key] = s.size;
+      }
+    }
+
+    // Compute counts per method (unique species matching activeCond + hideCaught + hideLocked)
+    const methodCounts = { all: new Set() };
+    for (const m of model.methodsPresent) methodCounts[m] = new Set();
+    for (const e of model.entries) {
+      if (hideCaught && PX.isCaught(e.species)) continue;
+      if (!isObtainable(e)) continue;
+      methodCounts.all.add(e.norm);
+      methodCounts[e.method].add(e.norm);
+    }
+
+    // Split obtainable vs unavailable (other weather / locked)
+    const obtainableAll = methodScoped.filter((e) => isObtainable(e));
+    const unavailableAll = methodScoped.filter((e) => !isObtainable(e));
+
+    const obtainableVisible = hideCaught ? obtainableAll.filter((e) => !PX.isCaught(e.species)) : obtainableAll;
+    const unavailableVisible = hideCaught ? unavailableAll.filter((e) => !PX.isCaught(e.species)) : unavailableAll;
+
+    const availUniqueTotal = new Set(obtainableAll.map((e) => e.norm)).size;
+    const availUniqueUncaught = new Set(obtainableAll.filter((e) => !PX.isCaught(e.species)).map((e) => e.norm)).size;
+    const unavailUniqueCount = new Set(unavailableVisible.map((e) => e.norm)).size;
+
+    const renderRow = (e, mutedUnavailable = false) => {
+      const caught = PX.isCaught(e.species);
+      const lureBadge = e.isRare
+        ? `<span class="enc-badge rare" title="Rare Spawn - use a Lure or Catch Combo">${PX.svg("rare", 11)}Rare</span>`
+        : e.hasLure
+        ? `<span class="enc-badge lure" title="1% rare slot - Lure boosts spawn rate">Lure</span>`
+        : "";
+      const needBadge = e.needs.length
+        ? `<span class="enc-badge lock" title="${PX.esc(e.needs.join(", "))}">${PX.svg("lock", 11)}${PX.esc(e.needs[0])}</span>`
+        : "";
+      const verPills =
+        model.multi && ver === "BOTH"
+          ? `<span class="ver-pills">${model.versions.map((v) => `<span class="ver-pill ${v.toLowerCase()} ${e.per[v] ? "on" : "off"}">${v}</span>`).join("")}</span>`
+          : "";
+      const condHtml = renderConditionMeta(e, model.condKind, activeCond, mutedUnavailable);
+      const weakBlock = PX.weakOf(e.species, { tag: "div" });
+      return `<div class="enc-card${caught ? " is-caught" : ""}${mutedUnavailable ? " is-unavail" : ""}${e.isRare ? " is-rare" : ""}${showMatchups ? " show-matchups" : ""}" data-caught-row="${PX.esc(e.norm)}">
+        <div class="enc-card-main">
+          ${PX.caughtCheckHtml(e.species)}
+          <a href="#" class="enc-sprite-box dex-link" data-species="${PX.esc(e.species)}" tabindex="-1" aria-hidden="true">${PX.pokeIcon(e.species)}</a>
+          <div class="enc-info">
+            <div class="enc-line1">
+              <a href="#" class="enc-sp dex-link" data-species="${PX.esc(e.species)}">${PX.esc(e.species)}</a>
+              <span class="enc-types">${PX.typeBadges(e.species)}</span>
+              ${lureBadge}${needBadge}
+            </div>
+            <div class="enc-line2">
+              <span class="enc-lv">Lv. ${e.min === e.max ? e.min : e.min + "–" + e.max}</span>
+              ${verPills}
+              ${condHtml}
+            </div>
+          </div>
+          <div class="enc-right">
+            <span class="enc-rate${e.isRare ? " rare-rate" : ""}">${PX.esc(e.rateStr)}</span>
+            <span class="enc-bar"><span class="enc-bar-fill" style="width:${Math.min(100, Math.max(4, e.maxRate))}%"></span></span>
+          </div>
+          ${weakBlock ? `<button type="button" class="enc-exp-btn" aria-expanded="${showMatchups}" title="Toggle type matchups">${PX.svg("chevron", 14)}</button>` : ""}
+        </div>
+        ${weakBlock ? `<div class="enc-matchup-pane">${weakBlock}</div>` : ""}
+      </div>`;
+    };
+
+    const renderGroups = (list, mutedUnavailable = false) => {
+      if (!list.length) return "";
+      // Group by method while preserving method order
+      const byMethod = new Map();
+      for (const e of list) {
+        if (!byMethod.has(e.method)) byMethod.set(e.method, []);
+        byMethod.get(e.method).push(e);
+      }
+      const showHeaders = activeMethod === "all" && (byMethod.size > 1 || model.methodsPresent.length > 1 || mutedUnavailable);
+      let out = "";
+      for (const [m, rows] of byMethod.entries()) {
+        const sorted = sortEncEntries(rows, sortKey);
+        const isRare = m === "rare" || m === "rare_water" || m === "rare_sky";
+        out += `<div class="enc-group${isRare ? " is-rare" : ""}">`;
+        if (showHeaders) {
+          const uniqInGroup = new Set(sorted.map((x) => x.norm)).size;
+          out += `<div class="enc-group-head">${PX.svg(PX.encMethodIcon(m), 14)}<span>${PX.esc(PX.encLabel(m))}</span><span class="enc-group-count">${uniqInGroup}</span></div>`;
+        }
+        out += `<div class="enc-list">${sorted.map((e) => renderRow(e, mutedUnavailable)).join("")}</div>`;
+        if (!mutedUnavailable && model.methodNotes[m]) {
+          out += model.methodNotes[m].map((n) => `<div class="enc-note">${PX.esc(n)}</div>`).join("");
+        }
+        out += `</div>`;
+      }
+      return out;
+    };
+
+    // Build Weather / Time-of-Day Deck
+    let condHtml = "";
+    if (model.condKind) {
+      const heading = model.condKind === "weather" ? "Weather" : "Time of day";
+      const activeObj = activeCond ? model.condOptions.find((c) => c.key === activeCond) : null;
+      const summary = activeObj
+        ? `<span class="cond-live"><span class="cond-dot"></span>${availUniqueTotal} obtainable in ${PX.esc(activeObj.label)}${hideCaught ? ` · ${availUniqueUncaught} left` : ""}</span>`
+        : `<span class="cond-hint">Select ${model.condKind === "weather" ? "in-game weather" : "time"} to see what spawns now</span>`;
+      const cols = model.condKind === "weather" ? "cols-5" : model.condOptions.length === 4 ? "cols-5" : "cols-4";
+      condHtml = `<div class="enc-cond-deck">
+        <div class="enc-cond-head">
+          <span class="enc-deck-title">${heading}</span>
+          ${summary}
+        </div>
+        <div class="enc-cond-grid ${cols}" role="radiogroup" aria-label="${heading}">
+          <button type="button" class="cond-btn${!activeCond ? " active" : ""}" data-enc-weather="" role="radio" aria-checked="${!activeCond}" title="Show all ${heading.toLowerCase()}">
+            ${PX.svg("any", 15)}<span class="cond-lbl">Any</span><span class="cond-cnt">${anyCondSpecies.size}</span>
+          </button>
+          ${model.condOptions
+            .map((c) => {
+              const cnt = condCounts[c.key] || 0;
+              const isAct = activeCond === c.key;
+              const zero = hideCaught && cnt === 0;
+              return `<button type="button" class="cond-btn${isAct ? " active" : ""}${zero ? " is-zero" : ""}" data-enc-weather="${PX.esc(c.key)}" role="radio" aria-checked="${isAct}" title="${PX.esc(c.label)} (${cnt} ${hideCaught ? "uncaught" : "obtainable"})">
+                ${PX.svg(c.icon, 15)}<span class="cond-lbl">${PX.esc(c.short)}</span><span class="cond-cnt">${cnt}</span>
+              </button>`;
+            })
+            .join("")}
+        </div>
+      </div>`;
+    }
+
+    // Build Method filter pills (when 2+ methods exist)
+    let methodBarHtml = "";
+    if (model.methodsPresent.length > 1) {
+      methodBarHtml = `<div class="enc-methods" role="tablist" aria-label="Encounter method">
+        <button type="button" class="enc-method-pill${activeMethod === "all" ? " active" : ""}" data-enc-method="all">All <span class="mp-cnt">${methodCounts.all.size}</span></button>
+        ${model.methodsPresent
+          .map((m) => {
+            const cnt = methodCounts[m].size;
+            return `<button type="button" class="enc-method-pill${activeMethod === m ? " active" : ""}${cnt === 0 ? " is-zero" : ""}" data-enc-method="${PX.esc(m)}">${PX.svg(PX.encMethodIcon(m), 13)}<span>${PX.esc(PX.encShortLabel(m))}</span><span class="mp-cnt">${cnt}</span></button>`;
+          })
+          .join("")}
+      </div>`;
+    }
+
+    // Build Action / Sort Toolbar
+    const lockToggleHtml = model.hasLocked
+      ? `<button type="button" class="enc-tool-btn${hideLocked ? " active" : ""}" id="btn-enc-hide-locked" aria-pressed="${hideLocked}" title="Hide post-game or story-locked spawns">${PX.svg("lock", 13)}<span>Now only</span></button>`
+      : "";
+    const toolbarHtml = `<div class="enc-toolbar">
+      <div class="enc-tool-left">
+        <button type="button" class="enc-tool-btn${hideCaught ? " active" : ""}" id="btn-enc-hide-caught" aria-pressed="${hideCaught}" title="Hide Pokémon you already caught">${PX.svg("eyeOff", 13)}<span>Hide caught</span></button>
+        <button type="button" class="enc-tool-btn${showMatchups ? " active" : ""}" id="btn-enc-matchups" aria-pressed="${showMatchups}" title="Show type weaknesses and resistances on every row">${PX.svg("shield", 13)}<span>Matchups</span></button>
+        ${lockToggleHtml}
+      </div>
+      <label class="enc-sort-wrap" title="Sort Pokémon">
+        ${PX.svg("sort", 13)}
+        <select id="sel-enc-sort" class="enc-sort-select" aria-label="Sort Pokémon">
+          <option value="rate_desc"${sortKey === "rate_desc" ? " selected" : ""}>Chance: High-Low</option>
+          <option value="rate_asc"${sortKey === "rate_asc" ? " selected" : ""}>Rarest first</option>
+          <option value="uncaught"${sortKey === "uncaught" ? " selected" : ""}>Uncaught first</option>
+          <option value="name"${sortKey === "name" ? " selected" : ""}>Name (A-Z)</option>
+          <option value="level_asc"${sortKey === "level_asc" ? " selected" : ""}>Level: Low-High</option>
+          <option value="level_desc"${sortKey === "level_desc" ? " selected" : ""}>Level: High-Low</option>
+          <option value="dex"${sortKey === "dex" ? " selected" : ""}>Dex #</option>
+        </select>
+      </label>
+    </div>`;
+
+    // Main Obtainable List or Empty State
+    let listHtml = renderGroups(obtainableVisible, false);
+    if (!obtainableVisible.length) {
+      const activeObj = activeCond ? model.condOptions.find((c) => c.key === activeCond) : null;
+      const reason =
+        obtainableAll.length > 0 && hideCaught
+          ? activeObj
+            ? `All ${availUniqueTotal} obtainable Pokémon in ${activeObj.label} are caught.`
+            : `All ${availUniqueTotal} Pokémon in this view are caught.`
+          : activeObj
+          ? `No spawns match ${activeObj.label}${activeMethod !== "all" ? ` for ${PX.encShortLabel(activeMethod)}` : ""}.`
+          : `No Pokémon match the active filters.`;
+      listHtml = `<div class="enc-empty-state">
+        <div class="enc-empty-ico">${PX.svg(obtainableAll.length > 0 && hideCaught ? "check" : "any", 18)}</div>
+        <p>${PX.esc(reason)}</p>
+        <div class="enc-empty-actions">
+          ${hideCaught && obtainableAll.length > 0 ? `<button type="button" class="enc-empty-btn" data-enc-reset="caught">Show caught</button>` : ""}
+          ${activeCond ? `<button type="button" class="enc-empty-btn" data-enc-reset="weather">Show all ${model.condKind === "weather" ? "weather" : "times"}</button>` : ""}
+          ${activeMethod !== "all" ? `<button type="button" class="enc-empty-btn" data-enc-reset="method">All methods</button>` : ""}
+        </div>
+      </div>`;
+    }
+
+    // Collapsible Other Weather / Unavailable Section
+    let unavailHtml = "";
+    if (unavailableVisible.length) {
+      const label = activeCond && hideLocked
+        ? "Other weather or locked"
+        : activeCond
+        ? model.condKind === "weather"
+          ? "Other weather"
+          : "Other time of day"
+        : "Unlocked later";
+      unavailHtml = `<details class="enc-unavail-det">
+        <summary><span>${PX.esc(label)}</span><span class="enc-unavail-cnt">${unavailUniqueCount} Pokémon</span>${PX.svg("chevron", 14, "det-chev")}</summary>
+        <div class="enc-unavail-body">${renderGroups(unavailableVisible, true)}</div>
+      </details>`;
+    }
+
+    let footNotes = "";
+    if (game === "sv") footNotes += `<div class="enc-note">Rates estimate each species' spawn weight share across the area.</div>`;
+    if (game === "sword") footNotes += `<div class="enc-note">Overworld rates are averaged across spawn spots in the area. A range means odds vary by weather.</div>`;
+    if (z.note) footNotes += `<div class="enc-note">${PX.esc(z.note)}</div>`;
+
+    return `<div class="enc-explorer" data-avail-total="${availUniqueTotal}" data-avail-uncaught="${availUniqueUncaught}">
+      ${condHtml}
+      ${methodBarHtml}
+      ${toolbarHtml}
+      <div class="enc-results">${listHtml}</div>
+      ${unavailHtml}
+      ${footNotes}
+    </div>`;
   };
 
   PX.statBar = (label, v, max = 255) => {

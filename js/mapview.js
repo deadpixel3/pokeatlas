@@ -504,15 +504,32 @@
       renderCategories();
       if (e.detail && e.detail.id) refreshMarker(e.detail.id);
     });
-    document.addEventListener("px:caught", () => {
+    document.addEventListener("px:caught", (e) => {
       syncZoneCaughtCount();
+      if (MV._zoneOpen && PX.state.data && PX.state.data.zonesById) {
+        const z = PX.state.data.zonesById[MV._zoneOpen];
+        if (z && (PX.state.encHideCaught || PX.state.encSort === "uncaught")) {
+          renderZoneEncounters(z);
+        }
+        if (PX.state.encHideCaught && e.detail && e.detail.on && e.detail.name) {
+          const sp = e.detail.name;
+          PX.toast(`Caught ${sp}`, { label: "Undo", onClick: () => PX.toggleCaught(sp, false) });
+        }
+      } else if (MV.selectedId && PX.state.data && PX.state.data.markersById) {
+        const m = PX.state.data.markersById[MV.selectedId];
+        if (m && m.den && $("den-mount") && (PX.state.encHideCaught || PX.state.encSort === "uncaught")) {
+          renderDenMount(m.den);
+        }
+      }
     });
     document.addEventListener("px:drawerclose", () => {
       MV.selectedId = null;
       MV._zoneOpen = null;
+      MV._zoneMethod = "all";
       clearHighlight();
       syncForced();
     });
+    bindDrawerControls();
   }
 
   function renderVersion() {
@@ -826,20 +843,83 @@
 
   // Raid tables: [species, lowest star, highest star, best odds in %, 1 if Gigantamax]
   function denHtml(den) {
-    const row = ([sp, lo, hi, odds, gm]) => `<div class="enc-row${PX.isCaught(sp) ? " is-caught" : ""}" data-caught-row="${esc(PX.norm(sp))}">
-      ${PX.caughtCheckHtml(sp)}
-      <a href="#" class="enc-row-link dex-link" data-species="${esc(sp)}">
-      ${PX.pokeIcon(sp)}
-      <span class="enc-name"><span class="enc-title"><span class="enc-sp">${esc(sp)}</span><span class="enc-types">${PX.typeBadges(sp)}</span>${gm ? `<span class="enc-tag">Gigantamax</span>` : ""}</span>${PX.weakOf(sp, { tag: "span" })}</span>
-      <span class="enc-meta"><span class="enc-rate">${lo === hi ? lo : `${lo}–${hi}`}★</span><span class="enc-sub"><span class="enc-lv">up to ${odds}%</span></span></span></a></div>`;
-    return ["Common raids (red beam)", "Rare raids (purple beam)"]
+    const hideCaught = !!PX.state.encHideCaught;
+    const showMatchups = !!PX.state.encShowMatchups;
+    const sortKey = MV._denSort || "stars";
+    const sortRows = (rows) => {
+      const arr = [...rows];
+      arr.sort((a, b) => {
+        if (sortKey === "odds") return b[3] - a[3] || a[1] - b[1] || a[0].localeCompare(b[0]);
+        if (sortKey === "uncaught") {
+          const ca = PX.isCaught(a[0]) ? 1 : 0;
+          const cb = PX.isCaught(b[0]) ? 1 : 0;
+          return ca - cb || a[1] - b[1] || b[3] - a[3];
+        }
+        if (sortKey === "name") return a[0].localeCompare(b[0]);
+        return a[1] - b[1] || a[2] - b[2] || b[3] - a[3];
+      });
+      return arr;
+    };
+    const row = ([sp, lo, hi, odds, gm]) => {
+      const caught = PX.isCaught(sp);
+      const weakBlock = PX.weakOf(sp, { tag: "div" });
+      return `<div class="enc-card${caught ? " is-caught" : ""}${showMatchups ? " show-matchups" : ""}" data-caught-row="${esc(PX.norm(sp))}">
+        <div class="enc-card-main">
+          ${PX.caughtCheckHtml(sp)}
+          <a href="#" class="enc-sprite-box dex-link" data-species="${esc(sp)}" tabindex="-1" aria-hidden="true">${PX.pokeIcon(sp)}</a>
+          <div class="enc-info">
+            <div class="enc-line1">
+              <a href="#" class="enc-sp dex-link" data-species="${esc(sp)}">${esc(sp)}</a>
+              <span class="enc-types">${PX.typeBadges(sp)}</span>
+              ${gm ? `<span class="enc-badge rare">Gigantamax</span>` : ""}
+            </div>
+            <div class="enc-line2"><span class="enc-lv">up to ${odds}% odds</span></div>
+          </div>
+          <div class="enc-right">
+            <span class="enc-rate">${lo === hi ? lo : `${lo}–${hi}`}★</span>
+            <span class="enc-bar"><span class="enc-bar-fill" style="width:${Math.min(100, Math.max(8, odds))}%"></span></span>
+          </div>
+          ${weakBlock ? `<button type="button" class="enc-exp-btn" aria-expanded="${showMatchups}" title="Toggle type matchups">${PX.svg("chevron", 14)}</button>` : ""}
+        </div>
+        ${weakBlock ? `<div class="enc-matchup-pane">${weakBlock}</div>` : ""}
+      </div>`;
+    };
+    const toolbar = `<div class="enc-toolbar">
+      <div class="enc-tool-left">
+        <button type="button" class="enc-tool-btn${hideCaught ? " active" : ""}" id="btn-enc-hide-caught" aria-pressed="${hideCaught}">${PX.svg("eyeOff", 13)}<span>Hide caught</span></button>
+        <button type="button" class="enc-tool-btn${showMatchups ? " active" : ""}" id="btn-enc-matchups" aria-pressed="${showMatchups}">${PX.svg("shield", 13)}<span>Matchups</span></button>
+      </div>
+      <label class="enc-sort-wrap" title="Sort raid Pokémon">
+        ${PX.svg("sort", 13)}
+        <select id="sel-den-sort" class="enc-sort-select" aria-label="Sort raid Pokémon">
+          <option value="stars"${sortKey === "stars" ? " selected" : ""}>Stars: Low-High</option>
+          <option value="odds"${sortKey === "odds" ? " selected" : ""}>Best odds</option>
+          <option value="uncaught"${sortKey === "uncaught" ? " selected" : ""}>Uncaught first</option>
+          <option value="name"${sortKey === "name" ? " selected" : ""}>Name (A-Z)</option>
+        </select>
+      </label>
+    </div>`;
+    const groups = ["Common raids (red beam)", "Rare raids (purple beam)"]
       .map((t, i) => {
         const rows = den[i] == null ? null : PX.state.data.map.dens[den[i]];
         if (!rows) return "";
-        const list = [...rows].sort((a, b) => a[1] - b[1] || a[2] - b[2]);
-        return `<div class="enc-group"><div class="enc-group-title">${t}</div><div class="enc-list">${list.map(row).join("")}</div></div>`;
+        const filtered = hideCaught ? rows.filter((r) => !PX.isCaught(r[0])) : rows;
+        const list = sortRows(filtered);
+        if (!list.length) return "";
+        return `<div class="enc-group"><div class="enc-group-head"><span>${t}</span><span class="enc-group-count">${list.length}</span></div><div class="enc-list">${list.map(row).join("")}</div></div>`;
       })
       .join("");
+    const body = groups || `<div class="enc-empty-state"><div class="enc-empty-ico">${PX.svg("check", 18)}</div><p>All Pokémon in this den are caught.</p><div class="enc-empty-actions"><button type="button" class="enc-empty-btn" data-enc-reset="caught">Show caught</button></div></div>`;
+    return `<div id="den-mount" class="enc-explorer">${toolbar}<div class="enc-results">${body}</div></div>`;
+  }
+
+  function renderDenMount(den) {
+    const mount = $("den-mount");
+    if (!mount) return;
+    const body = $("drawer-body");
+    const st = body ? body.scrollTop : 0;
+    mount.outerHTML = denHtml(den);
+    if (body) body.scrollTop = st;
   }
 
   function markerVisual(m) {
@@ -1302,8 +1382,122 @@
     });
   };
 
+  function bindDrawerControls() {
+    const body = $("drawer-body");
+    if (!body || body._encBound) return;
+    body._encBound = true;
+
+    const rerenderActive = () => {
+      if (MV._zoneOpen && PX.state.data && PX.state.data.zonesById) {
+        const z = PX.state.data.zonesById[MV._zoneOpen];
+        if (z) renderZoneEncounters(z);
+      } else if (MV.selectedId && PX.state.data && PX.state.data.markersById) {
+        const m = PX.state.data.markersById[MV.selectedId];
+        if (m && m.den) renderDenMount(m.den);
+      }
+    };
+
+    body.addEventListener("click", (e) => {
+      const expBtn = e.target.closest(".enc-exp-btn");
+      if (expBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        const card = expBtn.closest(".enc-card");
+        if (card) {
+          const open = card.classList.toggle("show-matchups");
+          expBtn.setAttribute("aria-expanded", String(open));
+        }
+        return;
+      }
+
+      const wBtn = e.target.closest("[data-enc-weather], [data-pick-weather]");
+      if (wBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        const val = wBtn.dataset.encWeather !== undefined ? wBtn.dataset.encWeather : wBtn.dataset.pickWeather;
+        const g = PX.state.game;
+        PX.state.encWeather = PX.state.encWeather || {};
+        PX.state.encWeather[g] = val || "";
+        PX.savePrefs();
+        rerenderActive();
+        return;
+      }
+
+      const mBtn = e.target.closest("[data-enc-method]");
+      if (mBtn) {
+        e.preventDefault();
+        MV._zoneMethod = mBtn.dataset.encMethod || "all";
+        rerenderActive();
+        return;
+      }
+
+      const hideBtn = e.target.closest("#btn-enc-hide-caught");
+      if (hideBtn) {
+        e.preventDefault();
+        PX.state.encHideCaught = !PX.state.encHideCaught;
+        PX.savePrefs();
+        rerenderActive();
+        return;
+      }
+
+      const muBtn = e.target.closest("#btn-enc-matchups");
+      if (muBtn) {
+        e.preventDefault();
+        PX.state.encShowMatchups = !PX.state.encShowMatchups;
+        PX.savePrefs();
+        muBtn.classList.toggle("active", PX.state.encShowMatchups);
+        muBtn.setAttribute("aria-pressed", String(PX.state.encShowMatchups));
+        body.querySelectorAll(".enc-card").forEach((c) => {
+          c.classList.toggle("show-matchups", PX.state.encShowMatchups);
+          const b = c.querySelector(".enc-exp-btn");
+          if (b) b.setAttribute("aria-expanded", String(PX.state.encShowMatchups));
+        });
+        return;
+      }
+
+      const lockBtn = e.target.closest("#btn-enc-hide-locked");
+      if (lockBtn) {
+        e.preventDefault();
+        PX.state.encHideLocked = !PX.state.encHideLocked;
+        PX.savePrefs();
+        rerenderActive();
+        return;
+      }
+
+      const resetBtn = e.target.closest("[data-enc-reset]");
+      if (resetBtn) {
+        e.preventDefault();
+        const what = resetBtn.dataset.encReset;
+        if (what === "caught") {
+          PX.state.encHideCaught = false;
+          PX.savePrefs();
+        } else if (what === "weather") {
+          PX.state.encWeather = PX.state.encWeather || {};
+          PX.state.encWeather[PX.state.game] = "";
+          PX.savePrefs();
+        } else if (what === "method") {
+          MV._zoneMethod = "all";
+        }
+        rerenderActive();
+      }
+    });
+
+    body.addEventListener("change", (e) => {
+      if (e.target.id === "sel-enc-sort") {
+        PX.state.encSort = e.target.value;
+        PX.savePrefs();
+        rerenderActive();
+      } else if (e.target.id === "sel-den-sort") {
+        MV._denSort = e.target.value;
+        rerenderActive();
+      }
+    });
+  }
+
   function syncZoneCaughtCount() {
     const el = $("zone-caught-count");
+    const fill = $("zone-caught-fill");
+    const remEl = $("zone-rem-count");
     if (!el || !MV._zoneOpen || !PX.state.data) return;
     const z = PX.state.data.zonesById && PX.state.data.zonesById[MV._zoneOpen];
     if (!z) return;
@@ -1311,12 +1505,32 @@
     if (!keys.length) {
       el.textContent = "";
       el.classList.remove("all-caught");
+      if (fill) fill.style.width = "0%";
+      if (remEl) remEl.textContent = "";
       return;
     }
     const caughtSet = PX.caught();
     const got = keys.filter((k) => caughtSet.has(k)).length;
-    el.textContent = `${got}/${keys.length} caught`;
+    const pct = Math.round((got / keys.length) * 100);
+    el.textContent = `${got} / ${keys.length} caught`;
     el.classList.toggle("all-caught", got === keys.length);
+    if (fill) fill.style.width = `${pct}%`;
+    if (remEl) remEl.textContent = got === keys.length ? "Complete" : `${keys.length - got} remaining`;
+  }
+
+  function renderZoneEncounters(z) {
+    const mount = $("zone-enc-mount");
+    if (!mount) return;
+    const body = $("drawer-body");
+    const st = body ? body.scrollTop : 0;
+    const prevOtherOpen = !!mount.querySelector(".enc-unavail-det[open]");
+    mount.innerHTML = PX.encounterHtml(z, PX.state.ver, { method: MV._zoneMethod || "all" });
+    if (prevOtherOpen) {
+      const det = mount.querySelector(".enc-unavail-det");
+      if (det) det.open = true;
+    }
+    syncZoneCaughtCount();
+    if (body) body.scrollTop = st;
   }
 
   MV.openZone = (zoneId, fly = false) => {
@@ -1337,6 +1551,7 @@
       if (L_.id !== MV.layerId) MV.loadLayer(L_.id, false);
       MV.map.fitBounds(L.latLngBounds(ll(z.x, z.y), ll(z.x + z.w, z.y + z.h)), { maxZoom: 0.5, padding: [40, 40] });
     }
+    if (MV._zoneOpen !== zoneId) MV._zoneMethod = "all";
     MV._zoneOpen = zoneId;
     MV.selectedId = null;
     syncForced();
@@ -1345,15 +1560,30 @@
     const vers = d.map.meta.versions || [];
     const encKeys = PX.zoneEncounterSpecies(z, PX.state.ver);
     const encCaught = encKeys.filter((k) => PX.caught().has(k)).length;
-    let html = `<div class="drawer-title">${esc(z.name)}</div>`;
+    const encPct = encKeys.length ? Math.round((encCaught / encKeys.length) * 100) : 0;
+
+    let html = `<div class="zone-head-block">
+      <h2 class="zone-title">${esc(z.name)}</h2>`;
+    if (encKeys.length) {
+      html += `<div class="zone-prog">
+        <div class="zone-prog-row">
+          <span id="zone-caught-count" class="zone-prog-main${encCaught === encKeys.length ? " all-caught" : ""}">${encCaught} / ${encKeys.length} caught</span>
+          <span id="zone-rem-count" class="zone-prog-rem">${encCaught === encKeys.length ? "Complete" : `${encKeys.length - encCaught} remaining`}</span>
+        </div>
+        <div class="zone-prog-track"><div id="zone-caught-fill" class="zone-prog-fill" style="width:${encPct}%"></div></div>
+      </div>`;
+    }
     if (vers.length > 1) {
       html += `<div class="version-toggle mini">${["BOTH", ...vers]
         .map((v) => `<button class="ver-btn-z ${PX.state.ver === v ? "active" : ""} ${v.toLowerCase()}" data-ver="${v}">${v === "BOTH" ? "Both" : v}</button>`)
         .join("")}</div>`;
     }
-    html += `<div class="drawer-section"><div class="section-header-row"><span class="section-label">Wild Pokémon</span>${encKeys.length ? `<span id="zone-caught-count" class="caught-zone-count${encCaught === encKeys.length ? " all-caught" : ""}">${encCaught}/${encKeys.length} caught</span>` : ""}</div>${PX.encounterHtml(z, PX.state.ver)}</div>`;
+    html += `</div>`;
+
+    html += `<div id="zone-enc-mount">${PX.encounterHtml(z, PX.state.ver, { method: MV._zoneMethod || "all" })}</div>`;
+
     if (zNpcs.length) {
-      html += `<div class="drawer-section"><div class="section-label">Notable people, trades & shops (${zNpcs.length})</div><div class="zone-markers">${zNpcs
+      html += `<div class="drawer-section"><div class="section-label">People, trades &amp; shops (${zNpcs.length})</div><div class="zone-markers">${zNpcs
         .map((m) => {
           const { img, c } = markerVisual(m);
           return `<a href="#" class="zone-mk" data-id="${esc(m.id)}">${img ? PX.img(img, "item-icon") : `<span>${c.icon}</span>`}<span>${esc(m.title)}</span></a>`;
@@ -1362,14 +1592,15 @@
     }
     if (zm.length) {
       const f = zm.filter((m) => PX.isFound(m.id)).length;
-      html += `<div class="drawer-section"><div class="section-label">In this area · ${f}/${zm.length} found</div><div class="zone-markers">${zm
+      html += `<div class="drawer-section"><div class="section-label">Items &amp; trainers · ${f}/${zm.length} found</div><div class="zone-markers">${zm
         .map((m) => {
           const { img, c } = markerVisual(m);
           return `<a href="#" class="zone-mk ${PX.isFound(m.id) ? "found" : ""}" data-id="${esc(m.id)}">${img ? PX.img(img, "item-icon") : `<span>${c.icon}</span>`}<span>${esc(m.title)}</span></a>`;
         })
         .join("")}</div></div>`;
     }
-    PX.openDrawer("🗺️ Area", html, "#38bdf8");
+    PX.openDrawer(`${PX.svg("pin", 14)}<span>Area</span>`, html, "#38bdf8");
+    bindDrawerControls();
     const body = $("drawer-body");
     body.querySelectorAll(".ver-btn-z").forEach((b) =>
       b.addEventListener("click", () => {
