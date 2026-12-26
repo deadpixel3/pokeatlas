@@ -781,6 +781,7 @@ body[data-game="sword"] .pixel-tiles, body[data-game="sword"] .leaflet-tile { im
 body[data-game="sv"] .mk img { width: 24px; height: 24px; object-fit: contain; margin-top: 0; }
 body[data-game="sv"] .mk.cat-pokemon img { width: 26px; height: 26px; margin: 0; }
 body[data-game="sword"] .mk img[src*="sprites/sword/pokemon/"] { width: 26px; height: 26px; object-fit: contain; margin: 0; }
+body[data-game="sword"] .mk img[src*="sprites/sword/items/"] { width: 24px; height: 24px; object-fit: contain; margin: 0; }
 .tera-pill { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--muted); }
 .tera-pill .type-badge { margin-right: 0; }
 .enc-tag { font-size: 10.5px; color: var(--muted); border: 1px solid var(--line2); border-radius: 5px; padding: 0 5px; white-space: nowrap; }
