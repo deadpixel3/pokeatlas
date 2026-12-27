@@ -259,7 +259,8 @@
         PX.guideView && PX.guideView.syncSidebar();
         const m = params.get("m");
         const z = params.get("z");
-        if (m) PX.mapView.selectMarker(m, true);
+        const sp = params.get("sp");
+        if (m) PX.mapView.selectMarker(m, true, sp);
         else if (z) PX.mapView.openZone(z, true);
       } else if (view === "dex") PX.dexView.show(arg);
       else if (view === "guide") PX.guideView.show(arg);
@@ -315,6 +316,7 @@
       const tutorExtra = (m.tutorMoves || []).map((t) => (typeof t === "string" ? t : t.move)).join(" ");
       const hay = PX.norm(
         m.title + " " + (m.sub || "") + " " + trExtra + " " + tutorExtra + " " +
+        PX.markerSpecies(m).join(" ") + " " +
         (m.party || []).map((x) => x.species).join(" ") + " " +
         (m.shop || []).map((s) => s.name).join(" ")
       );

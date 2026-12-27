@@ -293,8 +293,18 @@ def statics():
                 if len(per) > 1:
                     note = "Seen here in the overworld: " + ", ".join(
                         f"{s} Lv. {min(v)}" + (f"–{max(v)}" if max(v) != min(v) else "") for s, v in per.items()) + ", depending on your progress."
+            spawns = None
+            if len(per) > 1:
+                order = [main] + [s for s in per if s != main]
+                spawns = [
+                    {
+                        "species": s,
+                        "level": min(per[s]) if min(per[s]) == max(per[s]) else f"{min(per[s])}–{max(per[s])}",
+                    }
+                    for s in order
+                ]
             add("fix:" + oid(o), "pokemon", f"{main} ({lv})", z.id, o.pos, species=main, level=hi, details=note,
-                sub="Legendary" if legend else "Fixed spawn")
+                spawns=spawns, sub="Legendary" if legend else "Fixed spawn")
     for key, zid, pos, title, sp, lv, note in S.LEGENDS:
         add("leg:" + key, "pokemon", f"{title} (Lv. {lv})", zid, pos, species=sp, level=lv, details=note, sub="Legendary")
     for zid, pos, title, sp, lv, note in S.POKEMON_GIFTS:

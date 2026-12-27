@@ -173,9 +173,14 @@
         )
         .join("") +
       gifts
-        .map(
-          (m) => `<a href="#" class="loc-row map-link" data-marker="${esc(m.id)}"><span class="loc-zone">${m.trade || m.trades ? "⇄" : "⭐"} ${esc(m.map)}</span><span class="loc-method">${esc(m.title)}</span></a>`
-        )
+        .map((m) => {
+          const spEntry = (m.spawns || []).find((s) => PX.norm(typeof s === "string" ? s : s.species) === k);
+          const pickAttr = (m.spawns && m.spawns.length > 1) || (m.gives && m.gives.length > 1) ? ` data-pick="${esc(p.name)}"` : "";
+          const label = spEntry
+            ? `${m.sub || "Fixed spawn"}${spEntry.level != null ? ` (Lv. ${spEntry.level})` : ""}`
+            : m.title;
+          return `<a href="#" class="loc-row map-link" data-marker="${esc(m.id)}"${pickAttr}><span class="loc-zone">${m.trade || m.trades ? "⇄" : "⭐"} ${esc(m.map)}</span><span class="loc-method">${esc(label)}</span></a>`;
+        })
         .join("") +
       dens
         .map(

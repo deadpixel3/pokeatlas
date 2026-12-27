@@ -370,6 +370,37 @@ body[data-view]:not([data-view="map"]) .map-only { display: none; }
 .mon-card { display: flex; gap: 12px; align-items: center; }
 .mon-card-head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
 .mon-card-head .dex-link.big { margin-bottom: 0; }
+.mon-picker { display: flex; flex-direction: column; gap: 8px; }
+.mon-picker-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.mon-picker-head .section-label { margin-bottom: 0; }
+.mon-picker-hint { font-size: 11px; color: var(--muted); }
+.mon-pick-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.mon-pick-btn {
+  display: flex; align-items: center; gap: 8px; min-width: 0; text-align: left;
+  padding: 6px 9px 6px 7px; border-radius: 10px;
+  border: 1.5px solid #1e2d4d; background: #131d33; color: #cbd5e1;
+  transition: background .12s, border-color .12s, color .12s, transform .08s;
+}
+.mon-pick-btn:hover { background: #1a2744; border-color: #2c416b; color: #f8fafc; }
+.mon-pick-btn:active { transform: scale(.98); }
+.mon-pick-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.mon-pick-btn.active {
+  background: color-mix(in srgb, var(--accent) 20%, #142038);
+  border-color: var(--accent);
+  color: #f8fafc;
+}
+.mon-pick-btn .poke-icon.sm { width: 32px; height: 32px; flex: 0 0 32px; margin: 0; }
+.mon-pick-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.mon-pick-name { font-size: 13px; font-weight: 600; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mon-pick-lv { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; line-height: 1.1; }
+.mon-pick-btn.active .mon-pick-lv { color: #cbd5e1; }
+.mon-pick-caught {
+  flex: none; width: 16px; height: 16px; border-radius: 50%;
+  background: var(--good); color: #052e16;
+  font-size: 10px; font-weight: 900; display: none; place-items: center;
+}
+.mon-pick-btn.is-caught .mon-pick-caught { display: grid; }
+#mon-detail-mount { display: flex; flex-direction: column; gap: 14px; }
 .front-sprite { width: 96px; height: 96px; object-fit: contain; }
 .dex-link.big { font-size: 16px; font-weight: 700; text-decoration: none; display: block; margin-bottom: 4px; }
 

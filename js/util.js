@@ -10,7 +10,7 @@
     emerald: { id: "emerald", label: "Emerald", short: "Emerald", files: ["map", "dex", "guide"], dataVer: "41", accent: "#10b981", gen: 3 },
     hgss: { id: "hgss", label: "HeartGold & SoulSilver", short: "HGSS", files: ["map", "dex", "guide"], dataVer: "41", accent: "#eab308", gen: 4 },
     lgpe: { id: "lgpe", label: "Let's Go, Pikachu! & Eevee!", short: "LGPE", files: ["map", "dex", "guide"], dataVer: "53", accent: "#facc15", gen: 7 },
-    sword: { id: "sword", label: "Sword", short: "Sword", files: ["map", "dex", "guide"], dataVer: "7", accent: "#22a7e0", gen: 8, openWorld: true,
+    sword: { id: "sword", label: "Sword", short: "Sword", files: ["map", "dex", "guide"], dataVer: "8", accent: "#22a7e0", gen: 8, openWorld: true,
       catLabels: { tm: "TMs & TRs", pokemon: "Fixed, Gift & Legendary Pokémon", location: "Fly Points & Entrances" } },
     sv: { id: "sv", label: "Scarlet", short: "Scarlet", files: ["map", "dex", "guide"], dataVer: "3", accent: "#e0483e", gen: 9, openWorld: true,
       catLabels: { tm: "TMs", pokemon: "Fixed & Legendary Pokémon", location: "Fly Points & Stakes" } },
@@ -173,9 +173,9 @@
     }
   };
 
-  // every species a marker hands out: gifts and statics, "one of these" choices, trades, prize shops
+  // every species a marker hands out: gifts and statics, "one of these" choices, random overworld spawns, trades, prize shops
   PX.markerSpecies = (m) => {
-    const out = [...(m.gives || [])];
+    const out = [...(m.gives || []), ...(m.spawns || []).map((s) => (typeof s === "string" ? s : s.species))];
     if (m.category === "pokemon" && !out.length) out.push(m.species || PX.speciesFromTitle(m.title));
     for (const tr of m.trades && m.trades.length ? m.trades : [m.trade]) if (tr) out.push(tr.receive);
     for (const s of m.shop || []) out.push(s.species);
@@ -1129,8 +1129,10 @@
     const ml = e.target.closest(".map-link");
     if (ml) {
       e.preventDefault();
-      if (ml.dataset.marker) PX.go(`map?m=${encodeURIComponent(ml.dataset.marker)}`);
-      else if (ml.dataset.zone) PX.go(`map?z=${encodeURIComponent(ml.dataset.zone)}`);
+      if (ml.dataset.marker) {
+        const sp = ml.dataset.pick ? `&sp=${encodeURIComponent(ml.dataset.pick)}` : "";
+        PX.go(`map?m=${encodeURIComponent(ml.dataset.marker)}${sp}`);
+      } else if (ml.dataset.zone) PX.go(`map?z=${encodeURIComponent(ml.dataset.zone)}`);
     }
   });
 

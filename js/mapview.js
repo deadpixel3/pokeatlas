@@ -1003,11 +1003,13 @@
   }
 
   function bindMarkerEvents(lm, m) {
-    if (!TOUCH)
+    if (!TOUCH) {
+      const tipTitle = m.spawns && m.spawns.length > 1 ? `${m.title} (+${m.spawns.length - 1} more)` : m.title;
       lm.bindTooltip(
-        `<b>${esc(m.title)}</b><br><span>${esc(PX.catLabel(m.category))} · ${esc(m.map || "")}</span>`,
+        `<b>${esc(tipTitle)}</b><br><span>${esc(PX.catLabel(m.category))} · ${esc(m.map || "")}</span>`,
         { direction: "top", offset: [0, lm._isCanvas ? -6 : -14], className: "mk-tip", opacity: 1 }
       );
+    }
     lm.on("click", (e) => {
       if (Date.now() < MV._suppressClickUntil) return;
       if (MV._longPressedId === m.id) {
@@ -1224,8 +1226,33 @@
     $("btn-back-camera").classList.toggle("hidden", !MV.history.length);
   }
 
+  function markerPokemonChoices(m) {
+    if (m.category !== "pokemon") return [];
+    if (m.spawns && m.spawns.length) {
+      return m.spawns.map((s) =>
+        typeof s === "string" ? { species: s, level: m.level ?? null } : { species: s.species, level: s.level ?? m.level ?? null }
+      );
+    }
+    if (m.gives && m.gives.length > 1) {
+      return m.gives.map((sp) => ({ species: sp, level: m.level ?? null }));
+    }
+    const sp = m.species || PX.speciesFromTitle(m.title);
+    return sp ? [{ species: sp, level: m.level ?? null }] : [];
+  }
+
+  function monDetailHtml(sp) {
+    const p = PX.species(sp);
+    if (!p) return "";
+    return `<div class="drawer-section mon-card">
+      <img class="front-sprite" src="${esc(PX.frontUrl(p.name))}" alt="" />
+      <div><div class="mon-card-head"><a href="#" class="dex-link big" data-species="${esc(p.name)}">#${p.nat} ${esc(p.name)} →</a>${PX.caughtCheckHtml(p.name)}</div>
+      <div>${p.types.map((t) => PX.typeBadge(t)).join("")}</div>
+      <div class="muted small">BST ${p.bst} · ${esc(p.abilities.join(" / "))}</div></div></div>
+      <div class="drawer-section">${PX.matchupHtml(p.types)}</div>`;
+  }
+
   // ---------------- Detail drawer ----------------
-  MV.selectMarker = (id, fly = false) => {
+  MV.selectMarker = (id, fly = false, pickSpecies = null) => {
     const m = PX.state.data.markersById[id];
     if (!m) return;
     MV.selectedId = id;
@@ -1242,13 +1269,39 @@
     }
     const c = PX.CATEGORIES[m.category] || { label: m.category, color: "#64748b", icon: "•" };
     const { img } = markerVisual(m);
-    const heroImg = m.trade && m.sprite ? PX.assetUrl(m.sprite) : img;
+    const choices = markerPokemonChoices(m);
+    const hasPicker = choices.length > 1;
+    let activeIdx = 0;
+    if (hasPicker) {
+      const targetNorm = pickSpecies ? PX.norm(pickSpecies) : PX.norm(m.species || "");
+      const foundIdx = targetNorm ? choices.findIndex((ch) => PX.norm(ch.species) === targetNorm) : -1;
+      if (foundIdx >= 0) activeIdx = foundIdx;
+    }
+    const activeChoice = choices[activeIdx] || null;
+    const isOverworldMulti = !!(m.spawns && m.spawns.length > 1);
+    const heroImg =
+      m.trade && m.sprite
+        ? PX.assetUrl(m.sprite)
+        : hasPicker && activeChoice
+        ? PX.assetUrl(PX.iconUrl(activeChoice.species)) || img
+        : img;
+    const heroTitle =
+      isOverworldMulti && activeChoice
+        ? `${activeChoice.species}${activeChoice.level != null ? ` (Lv. ${activeChoice.level})` : ""}`
+        : m.title;
+    const heroLevel = hasPicker && activeChoice && activeChoice.level != null ? activeChoice.level : m.level;
     let html = `<div class="drawer-hero">
-      ${m.trainerPic ? `<img class="trainer-pic" src="${esc(m.trainerPic)}" alt="" onerror="this.remove()"/>` : heroImg ? `<img class="hero-icon" src="${esc(heroImg)}" alt="" onerror="this.remove()"/>` : ""}
-      <div><div class="drawer-title">${esc(m.title)}</div>
-      <div class="drawer-meta"><a href="#" class="zone-jump" data-layer="${esc(m.layer)}">📍 ${esc(m.map || "")}</a>${m.sub ? ` <span class="pill">${esc(m.sub)}</span>` : ""}${m.level ? ` <span class="pill">Lv. ${esc(m.level)}</span>` : ""}${m.tera ? ` <span class="tera-pill">Tera ${PX.typeBadge(m.tera, true)}</span>` : ""}${m.badge ? ` <span class="pill">${esc(m.badge)}</span>` : ""}${m.double ? ` <span class="pill">Double Battle</span>` : ""}</div></div></div>`;
+      ${m.trainerPic ? `<img class="trainer-pic" src="${esc(m.trainerPic)}" alt="" onerror="this.remove()"/>` : heroImg ? `<img class="hero-icon" id="drawer-hero-icon" src="${esc(heroImg)}" alt="" onerror="this.remove()"/>` : ""}
+      <div><div class="drawer-title" id="drawer-hero-title">${esc(heroTitle)}</div>
+      <div class="drawer-meta"><a href="#" class="zone-jump" data-layer="${esc(m.layer)}">📍 ${esc(m.map || "")}</a>${m.sub ? ` <span class="pill">${esc(m.sub)}</span>` : ""}${heroLevel != null ? ` <span class="pill" id="drawer-hero-level">Lv. ${esc(heroLevel)}</span>` : ""}${m.tera ? ` <span class="tera-pill">Tera ${PX.typeBadge(m.tera, true)}</span>` : ""}${m.badge ? ` <span class="pill">${esc(m.badge)}</span>` : ""}${m.double ? ` <span class="pill">Double Battle</span>` : ""}</div></div></div>`;
 
-    if (m.details) html += `<p class="drawer-details">${esc(m.details)}</p>`;
+    if (m.details) {
+      const detailsText =
+        isOverworldMulti && /^Seen here in the overworld: .+, depending on your progress\.$/.test(m.details)
+          ? "One of these Pokémon can appear here in the overworld, depending on weather and progress."
+          : m.details;
+      html += `<p class="drawer-details">${esc(detailsText)}</p>`;
+    }
     if (m.items && m.items.length && m.party) html += `<div class="drawer-sub">Uses items: ${m.items.map(esc).join(", ")}</div>`;
 
     if (m.trade || (m.trades && m.trades.length)) {
@@ -1334,15 +1387,33 @@
     }
 
     if (m.category === "pokemon") {
-      const sp = m.species || PX.speciesFromTitle(m.title);
-      const p = PX.species(sp);
-      if (p) {
-        html += `<div class="drawer-section mon-card">
-          <img class="front-sprite" src="${esc(PX.frontUrl(p.name))}" alt="" />
-          <div><div class="mon-card-head"><a href="#" class="dex-link big" data-species="${esc(p.name)}">#${p.nat} ${esc(p.name)} →</a>${PX.caughtCheckHtml(p.name)}</div>
-          <div>${p.types.map((t) => PX.typeBadge(t)).join("")}</div>
-          <div class="muted small">BST ${p.bst} · ${esc(p.abilities.join(" / "))}</div></div></div>
-          <div class="drawer-section">${PX.matchupHtml(p.types)}</div>`;
+      if (hasPicker) {
+        const pickerLabel = isOverworldMulti ? `Possible Pokémon (${choices.length})` : `Choose Pokémon (${choices.length})`;
+        html += `<div class="drawer-section mon-picker" id="mon-picker">
+          <div class="mon-picker-head">
+            <span class="section-label">${esc(pickerLabel)}</span>
+            <span class="mon-picker-hint">Select to inspect</span>
+          </div>
+          <div class="mon-pick-grid" role="tablist" aria-label="Possible Pokémon">
+            ${choices
+              .map((ch, i) => {
+                const caught = PX.isCaught(ch.species);
+                const k = PX.norm(ch.species);
+                return `<button type="button" class="mon-pick-btn${i === activeIdx ? " active" : ""}${caught ? " is-caught" : ""}" role="tab" aria-selected="${i === activeIdx}" data-pick-idx="${i}" data-caught-row="${esc(k)}">
+                  ${PX.pokeIcon(ch.species, "poke-icon sm")}
+                  <span class="mon-pick-text">
+                    <span class="mon-pick-name">${esc(ch.species)}</span>
+                    ${ch.level != null ? `<span class="mon-pick-lv">Lv. ${esc(ch.level)}</span>` : ""}
+                  </span>
+                  <span class="mon-pick-caught" title="Caught" aria-hidden="true">✓</span>
+                </button>`;
+              })
+              .join("")}
+          </div>
+        </div>
+        <div id="mon-detail-mount">${monDetailHtml(activeChoice.species)}</div>`;
+      } else if (activeChoice) {
+        html += monDetailHtml(activeChoice.species);
       }
     }
 
@@ -1374,8 +1445,39 @@
         MV.flyTo(tgt.layer, tgt.x, tgt.y, 0.5);
         PX.closeDrawer();
       });
+    let selectedIdx = activeIdx;
+    const picker = $("mon-picker");
+    if (picker && hasPicker) {
+      picker.addEventListener("click", (e) => {
+        const btn = e.target.closest(".mon-pick-btn");
+        if (!btn) return;
+        const idx = +btn.dataset.pickIdx;
+        const ch = choices[idx];
+        if (!ch || idx === selectedIdx) return;
+        selectedIdx = idx;
+        picker.querySelectorAll(".mon-pick-btn").forEach((b) => {
+          const on = b === btn;
+          b.classList.toggle("active", on);
+          b.setAttribute("aria-selected", String(on));
+        });
+        const mount = $("mon-detail-mount");
+        if (mount) mount.innerHTML = monDetailHtml(ch.species);
+        const hIcon = $("drawer-hero-icon");
+        if (hIcon) {
+          const nextUrl = PX.assetUrl(PX.iconUrl(ch.species));
+          if (nextUrl) hIcon.src = nextUrl;
+        }
+        if (isOverworldMulti) {
+          const hTitle = $("drawer-hero-title");
+          if (hTitle) hTitle.textContent = `${ch.species}${ch.level != null ? ` (Lv. ${ch.level})` : ""}`;
+        }
+        const hLv = $("drawer-hero-level");
+        if (hLv && ch.level != null) hLv.textContent = `Lv. ${ch.level}`;
+      });
+    }
     $("btn-copy-link").addEventListener("click", () => {
-      const url = `${location.origin}${location.pathname}#/${PX.state.game}/map?m=${encodeURIComponent(m.id)}`;
+      const spParam = hasPicker && choices[selectedIdx] && selectedIdx !== 0 ? `&sp=${encodeURIComponent(choices[selectedIdx].species)}` : "";
+      const url = `${location.origin}${location.pathname}#/${PX.state.game}/map?m=${encodeURIComponent(m.id)}${spParam}`;
       const copied = navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject(new Error("no clipboard"));
       copied.then(
         () => PX.toast("Link copied"),
