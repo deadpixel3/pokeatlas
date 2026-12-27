@@ -7,7 +7,7 @@
   <meta name="description" content="Interactive maps, walkthroughs, Pokédex, team builder and type chart for Pokémon FireRed, LeafGreen, Emerald, HeartGold, SoulSilver, Let's Go Pikachu/Eevee, Sword, and Scarlet." />
   <link rel="icon" href="assets/sprites/items/pokeball.png?v=42" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" crossorigin="" onerror="this.onerror=null;this.href='https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'" />
-  <link rel="stylesheet" href="styles.css?v=67" />
+  <link rel="stylesheet" href="styles.css?v=68" />
   <link rel="preload" as="script" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js" crossorigin="" />
   <script>
     (function () {
@@ -214,7 +214,7 @@
         <div class="dex-filters">
           <div class="dex-progress">
             <div class="progress-header">
-              <span class="section-label">Caught</span>
+              <span id="dex-caught-label" class="section-label">Caught</span>
               <span id="dex-caught-text" class="progress-count">0 / 0</span>
             </div>
             <div class="progress-bar-track"><div id="dex-caught-fill" class="progress-bar-fill"></div></div>
@@ -223,12 +223,14 @@
           <div class="dex-filter-row">
             <select id="dex-type" class="select-input sm"><option value="">All types</option></select>
             <select id="dex-avail" class="select-input sm">
-              <option value="">All Pokémon</option>
-              <option value="wild">Catchable in this game</option>
-              <option value="none">Not catchable here</option>
+              <option value="">Obtainable</option>
+              <option value="wild">Catchable (wild / gift)</option>
+              <option value="evo">Evolve / breed only</option>
               <option value="caught">Caught</option>
               <option value="missing">Not caught</option>
               <option value="missing_wild">Missing (catchable)</option>
+              <option value="all">All (incl. unobtainable)</option>
+              <option value="none">Unobtainable</option>
             </select>
             <select id="dex-sort" class="select-input sm">
               <option value="nat">No.</option><option value="name">Name</option><option value="bst">BST</option>
@@ -284,9 +286,9 @@
     }, 12000);
   </script>
 
-  <script src="js/util.js?v=69"></script>
+  <script src="js/util.js?v=70"></script>
   <script src="js/mapview.js?v=59"></script>
-  <script src="js/dexview.js?v=54"></script>
+  <script src="js/dexview.js?v=55"></script>
   <script src="js/teamview.js?v=51"></script>
   <script src="js/typesview.js?v=47"></script>
   <script src="js/guideview.js?v=53"></script>

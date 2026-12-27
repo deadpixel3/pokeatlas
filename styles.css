@@ -148,8 +148,8 @@ img { image-rendering: pixelated; }
 .version-toggle .hg.active { background: #d97706; }
 .version-toggle .ss.active { background: #475569; }
 .version-toggle.mini { margin: 8px 0; }
-.progress-header { display: flex; justify-content: space-between; align-items: baseline; }
-.progress-count { font-size: 13px; font-weight: 600; color: var(--accent); }
+.progress-header { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.progress-count { font-size: 13px; font-weight: 600; color: var(--accent); white-space: nowrap; }
 .progress-bar-track { height: 7px; background: var(--bg2); border-radius: 9px; overflow: hidden; border: 1px solid var(--line); }
 .progress-bar-fill { height: 100%; width: 0; background: linear-gradient(90deg, var(--accent), var(--accent2)); transition: width .3s; }
 .progress-controls { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 10px; }
@@ -608,7 +608,7 @@ body[data-view]:not([data-view="map"]) .map-only { display: none; }
 /* dex list */
 .dex-filters { padding: 12px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; position: sticky; top: 0; background: var(--panel); z-index: 2; }
 .dex-progress { display: flex; flex-direction: column; gap: 4px; }
-.dex-progress .section-label { margin-bottom: 0; }
+.dex-progress .section-label { margin-bottom: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dex-progress .progress-bar-track { height: 5px; }
 .dex-filter-row { display: flex; gap: 6px; }
 .dex-list { flex: 1; overflow-y: auto; padding: 6px; }

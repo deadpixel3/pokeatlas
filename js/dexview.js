@@ -12,24 +12,65 @@
     renderList();
   };
 
-  const obtainable = (p) => PX.sourceCount(p.name) > 0;
-  // nearest evolved form that can be caught or received, for Pokémon you have to breed
+  const hasDirectSource = (p) => PX.sourceCount(p.name) > 0;
+  const isObtainable = (p) => PX.isObtainable(p.name);
+  const isBreedable = (p) => {
+    const eggs = (p.eggGroups || []).map((e) => e.toLowerCase());
+    return !eggs.length || !eggs.every((e) => e.includes("undiscovered") || e.includes("no eggs"));
+  };
+  // nearest evolved form that can be bred to produce this species
   function obtainableEvolution(p) {
     const kids = (p.evolutions || []).map((e) => PX.species(e.into)).filter(Boolean);
-    return kids.find(obtainable) || kids.map(obtainableEvolution).find(Boolean) || null;
+    return (
+      kids.find((k) => hasDirectSource(k) && isBreedable(k)) ||
+      kids.find((k) => isObtainable(k) && isBreedable(k)) ||
+      kids.map(obtainableEvolution).find(Boolean) ||
+      null
+    );
   }
 
-  function updateCaughtProgress() {
+  function getScopeState() {
+    const d = PX.state.data;
+    const rawQ = $("dex-search").value.trim();
+    const q = PX.norm(rawQ);
+    const type = $("dex-type").value;
+    const av = $("dex-avail").value;
+    const all = (d && d.dex && d.dex.species) || [];
+    const scope = all.filter((p) => {
+      if (q && !PX.norm(p.name).includes(q) && String(p.nat) !== rawQ) return false;
+      if (type && !p.types.includes(type)) return false;
+      if (av === "wild" || av === "missing_wild") return hasDirectSource(p);
+      if (av === "evo") return isObtainable(p) && !hasDirectSource(p);
+      if (av === "none") return !isObtainable(p);
+      if (av === "all") return true;
+      // default (""), "caught", "missing" -> scoped to obtainable in this game
+      return isObtainable(p);
+    });
+    return { scope, av, type, q };
+  }
+
+  function updateCaughtProgress(state) {
     const d = PX.state.data;
     const txt = $("dex-caught-text");
+    const lbl = $("dex-caught-label");
     const fill = $("dex-caught-fill");
     if (!txt || !fill || !d || !d.dex) return;
-    const sp = d.dex.species || [];
+    const { scope, av, type, q } = state || getScopeState();
     const caughtSet = PX.caught();
-    const got = sp.filter((p) => caughtSet.has(PX.norm(p.name))).length;
-    const pct = sp.length ? (got / sp.length) * 100 : 0;
-    txt.textContent = `${got} / ${sp.length} (${pct.toFixed(1)}%)`;
+    const got = scope.filter((p) => caughtSet.has(PX.norm(p.name))).length;
+    const pct = scope.length ? (got / scope.length) * 100 : 0;
+    txt.textContent = `${got} / ${scope.length} (${pct.toFixed(1)}%)`;
     fill.style.width = `${pct}%`;
+    if (lbl) {
+      const tags = [];
+      if (av === "wild" || av === "missing_wild") tags.push("Catchable");
+      else if (av === "evo") tags.push("Evo / Breed");
+      else if (av === "all") tags.push("All");
+      else if (av === "none") tags.push("Unobtainable");
+      if (type) tags.push(type);
+      if (q) tags.push("Search");
+      lbl.textContent = tags.length ? `Caught · ${tags.join(" · ")}` : "Caught";
+    }
   }
 
   function syncDetailCaught() {
@@ -42,19 +83,12 @@
   }
 
   function renderList() {
-    const d = PX.state.data;
-    const q = PX.norm($("dex-search").value);
-    const type = $("dex-type").value;
-    const av = $("dex-avail").value;
+    const state = getScopeState();
+    const { av } = state;
     const sort = $("dex-sort").value;
-    let list = d.dex.species.filter((p) => {
-      if (q && !PX.norm(p.name).includes(q) && String(p.nat) !== $("dex-search").value.trim()) return false;
-      if (type && !p.types.includes(type)) return false;
-      if (av === "wild" && !obtainable(p)) return false;
-      if (av === "none" && obtainable(p)) return false;
-      if (av === "caught" && !PX.isCaught(p.name)) return false;
-      if (av === "missing" && PX.isCaught(p.name)) return false;
-      if (av === "missing_wild" && (PX.isCaught(p.name) || !obtainable(p))) return false;
+    let list = state.scope.filter((p) => {
+      if (av === "caught") return PX.isCaught(p.name);
+      if (av === "missing" || av === "missing_wild") return !PX.isCaught(p.name);
       return true;
     });
     const idx = { atk: 1, spa: 3, spe: 5 };
@@ -65,7 +99,7 @@
     $("dex-list").innerHTML =
       list
         .map(
-          (p) => `<div class="dex-row ${DV.current === p.name ? "active" : ""} ${obtainable(p) ? "" : "unavail"} ${PX.isCaught(p.name) ? "is-caught" : ""}" data-name="${esc(p.name)}" data-caught-row="${esc(PX.norm(p.name))}">
+          (p) => `<div class="dex-row ${DV.current === p.name ? "active" : ""} ${isObtainable(p) ? "" : "unavail"} ${PX.isCaught(p.name) ? "is-caught" : ""}" data-name="${esc(p.name)}" data-caught-row="${esc(PX.norm(p.name))}">
           ${PX.caughtCheckHtml(p.name)}
           <a href="#/${PX.state.game}/dex/${encodeURIComponent(p.name)}" class="dex-row-link">
             ${PX.img(PX.iconUrl(p.name), "poke-icon")}
@@ -78,7 +112,7 @@
         )
         .join("") || `<div class="muted pad">No Pokémon match.</div>`;
     $("dex-list").dataset.count = list.length;
-    updateCaughtProgress();
+    updateCaughtProgress(state);
   }
 
   document.addEventListener("px:caught", (e) => {
@@ -129,7 +163,7 @@
       return;
     }
     let p = name ? PX.species(name) : null;
-    if (!p) p = PX.species(DV.current) || d.dex.species[0];
+    if (!p) p = PX.species(DV.current) || d.dex.species.find(isObtainable) || d.dex.species[0];
     DV.current = p.name;
     renderList();
     const row = document.querySelector(`.dex-row[data-name="${CSS.escape(p.name)}"]`);
@@ -187,24 +221,27 @@
           (m) => `<a href="#" class="loc-row map-link" data-marker="${esc(m.id)}"><span class="loc-zone">🔺 ${esc(m.map)}</span><span class="loc-method">Max Raid Battle</span></a>`
         )
         .join("");
-    // evolution sources for unavailable
+    // evolution / breeding sources when not directly found in the wild, gifts, trades, or dens
     let evoNote = "";
-    if (!obtainable(p)) {
+    if (!hasDirectSource(p)) {
       let pr = p.prevo ? PX.species(p.prevo) : null;
       const chain = [];
+      let obtPrevo = null;
       while (pr) {
-        if (obtainable(pr)) {
+        if (hasDirectSource(pr)) {
           chain.push(pr.name);
           break;
         }
+        if (!obtPrevo && isObtainable(pr)) obtPrevo = pr.name;
         pr = pr.prevo ? PX.species(pr.prevo) : null;
       }
-      const parent = !chain.length && PX.state.game !== "lgpe" ? obtainableEvolution(p) : null; // no breeding in Let's Go
+      const evoFrom = chain[0] || obtPrevo;
+      const parent = !evoFrom && PX.state.game !== "lgpe" ? obtainableEvolution(p) : null; // no breeding in Let's Go
       evoNote = parent
         ? `<div class="note">Not found in the wild. Breed <a href="#" class="dex-link" data-species="${esc(parent.name)}">${esc(parent.name)}</a> ${{ sv: "on a picnic", sword: "at a Pokémon Nursery" }[PX.state.game] || "at the Day Care"} to get it as an Egg.</div>`
-        : chain.length
-        ? `<div class="note">Not found in the wild — evolve it from <a href="#" class="dex-link" data-species="${esc(chain[0])}">${esc(chain[0])}</a>.</div>`
-        : `<div class="note warn">Not obtainable in the wild in this game (trade, event or evolution only).</div>`;
+        : evoFrom
+        ? `<div class="note">Not found in the wild. Evolve it from <a href="#" class="dex-link" data-species="${esc(evoFrom)}">${esc(evoFrom)}</a>.</div>`
+        : `<div class="note warn">Not obtainable in this game (transfer or event only).</div>`;
     }
 
     const labels = ["HP", "Atk", "Def", "Sp.Atk", "Sp.Def", "Speed"];

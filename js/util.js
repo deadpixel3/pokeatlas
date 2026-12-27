@@ -327,6 +327,36 @@
           if (!list.some((x) => x.map === m.map)) list.push(m);
         }
     }
+    // obtainable in this game: direct (wild / gift / static / trade / shop / den) + evolutions + breeding
+    d.obtainableSet = new Set();
+    for (const p of dex.species) {
+      if (PX.sourceCount(p.name) > 0) d.obtainableSet.add(PX.norm(p.name));
+    }
+    const canBreed = PX.state.game !== "lgpe";
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const p of dex.species) {
+        const k = PX.norm(p.name);
+        if (!d.obtainableSet.has(k)) continue;
+        for (const ev of p.evolutions || []) {
+          const ek = PX.norm(ev.into);
+          if (d.speciesByNorm[ek] && !d.obtainableSet.has(ek)) {
+            d.obtainableSet.add(ek);
+            changed = true;
+          }
+        }
+        if (canBreed && p.prevo) {
+          const eggs = (p.eggGroups || []).map((e) => e.toLowerCase());
+          const unbreedable = eggs.length > 0 && eggs.every((e) => e.includes("undiscovered") || e.includes("no eggs"));
+          const pk = PX.norm(p.prevo);
+          if (!unbreedable && d.speciesByNorm[pk] && !d.obtainableSet.has(pk)) {
+            d.obtainableSet.add(pk);
+            changed = true;
+          }
+        }
+      }
+    }
   };
 
   // every species a marker hands out: gifts and statics, "one of these" choices, random overworld spawns, trades, prize shops
@@ -342,6 +372,11 @@
     const d = PX.state.data;
     const k = PX.norm(name);
     return [d.avail, d.giftAvail, d.denAvail].reduce((n, ix) => n + ((ix && ix[k]) || []).length, 0);
+  };
+  // true if species can be obtained in this game (wild, gift, trade, den, evolution, or breeding)
+  PX.isObtainable = (name) => {
+    const d = PX.state.data;
+    return !!(d && d.obtainableSet && d.obtainableSet.has(PX.norm(name)));
   };
 
   // zone hit test: bounding box, then the real outline when the zone has one
