@@ -7,7 +7,7 @@
   <meta name="description" content="Interactive maps, walkthroughs, Pokédex, team builder and type chart for Pokémon FireRed, LeafGreen, Emerald, HeartGold, SoulSilver, Let's Go Pikachu/Eevee, Sword, and Scarlet." />
   <link rel="icon" href="assets/sprites/items/pokeball.png?v=42" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" crossorigin="" onerror="this.onerror=null;this.href='https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'" />
-  <link rel="stylesheet" href="styles.css?v=65" />
+  <link rel="stylesheet" href="styles.css?v=67" />
   <link rel="preload" as="script" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js" crossorigin="" />
   <script>
     (function () {
@@ -130,8 +130,12 @@
             <div class="section-header-row">
               <span class="section-label">Categories</span>
               <div class="mini-actions">
-                <button id="btn-show-all" class="link-btn">All</button><span>·</span><button id="btn-hide-all" class="link-btn">None</button>
+                <button id="btn-show-all" class="link-btn" type="button">All</button><span>·</span><button id="btn-hide-all" class="link-btn" type="button">None</button>
               </div>
+            </div>
+            <div class="side-filter-search-wrap">
+              <input id="sidebar-filter-search" class="text-input sm" type="search" placeholder="Filter types or markers (e.g. Watt Trader)…" autocomplete="off" aria-label="Filter categories or markers" />
+              <div id="sidebar-text-action" class="mfp-text-action hidden"></div>
             </div>
             <div id="category-list" class="category-list"></div>
           </div>
@@ -157,7 +161,41 @@
             <span class="map-layer-icon" aria-hidden="true">🗺️</span>
             <select id="map-layer-select" class="map-layer-select" aria-label="Switch map layer"></select>
           </label>
+          <button id="btn-map-filters" class="map-filter-hud-btn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="map-filter-popover" title="Filter map markers (F)">
+            <svg class="px-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="3 5 21 5 14 13.2 14 19 10 21 10 13.2 3 5"/></svg>
+            <span>Filters</span>
+            <span id="map-filter-badge" class="map-filter-badge hidden"></span>
+          </button>
+          <div id="map-active-filters" class="map-active-filters hidden"></div>
           <button id="btn-back-camera" class="floating-back-btn hidden" title="Back to previous location">← Back</button>
+        </div>
+        <div id="map-filter-popover" class="map-filter-popover hidden" role="dialog" aria-label="Map filters">
+          <div class="mfp-head">
+            <div class="mfp-title-group">
+              <span class="mfp-title">Map Filters</span>
+              <span id="mfp-summary" class="mfp-summary"></span>
+            </div>
+            <div class="mfp-head-actions">
+              <button id="mfp-show-all" class="link-btn" type="button">All</button>
+              <span class="mfp-dot">·</span>
+              <button id="mfp-hide-all" class="link-btn" type="button">None</button>
+              <button id="mfp-reset" class="mfp-reset-btn hidden" type="button">Reset</button>
+              <button id="mfp-close" class="icon-btn xs" type="button" title="Close (Esc)" aria-label="Close filters">✕</button>
+            </div>
+          </div>
+          <div class="mfp-search-wrap">
+            <svg class="mfp-search-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.8-3.8"/></svg>
+            <input id="mfp-search" class="mfp-search" type="text" placeholder="Search types or markers (e.g. Watt Trader)…" autocomplete="off" aria-label="Search map filters or markers" />
+            <button id="mfp-search-clear" class="mfp-search-clear hidden" type="button" aria-label="Clear search">✕</button>
+          </div>
+          <div id="mfp-text-action" class="mfp-text-action hidden"></div>
+          <div class="mfp-toggles">
+            <label class="mfp-chip-toggle"><input type="checkbox" id="mfp-hide-found" /><span>Hide found</span></label>
+            <label class="mfp-chip-toggle"><input type="checkbox" id="mfp-show-labels" checked /><span>Area labels</span></label>
+            <label class="mfp-chip-toggle"><input type="checkbox" id="mfp-zones" checked /><span>Encounter areas</span></label>
+          </div>
+          <div id="mfp-tree" class="mfp-tree"></div>
+          <div id="mfp-other-layers" class="mfp-other-layers hidden"></div>
         </div>
         <div id="hud-zone-pill" class="hud-pill hidden"><span id="hud-zone-name"></span><span class="hud-hint">click for wild Pokémon</span></div>
         <div id="hud-coords" class="hud-coords"></div>
@@ -246,12 +284,12 @@
     }, 12000);
   </script>
 
-  <script src="js/util.js?v=68"></script>
-  <script src="js/mapview.js?v=57"></script>
+  <script src="js/util.js?v=69"></script>
+  <script src="js/mapview.js?v=59"></script>
   <script src="js/dexview.js?v=54"></script>
   <script src="js/teamview.js?v=51"></script>
   <script src="js/typesview.js?v=47"></script>
   <script src="js/guideview.js?v=53"></script>
-  <script src="js/app.js?v=54"></script>
+  <script src="js/app.js?v=56"></script>
 </body>
 </html>

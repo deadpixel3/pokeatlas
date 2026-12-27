@@ -132,6 +132,8 @@
     syncGameSwitch(game);
     document.title = `PokéAtlas · ${PX.GAMES[game].label}`;
     localStorage.setItem("pokeatlas_last_game", game);
+    if ($("search-input")) $("search-input").value = "";
+    $("search-results")?.classList.add("hidden");
     PX.closeDrawer();
     PX.mapView.onGameLoaded();
     PX.dexView && PX.dexView.onGameLoaded();
@@ -227,7 +229,10 @@
     });
     document.body.dataset.view = view;
     if (view === "map" && PX.mapView.map) PX.mapView.onShown();
-    if (view !== "map") PX.closeDrawer();
+    if (view !== "map") {
+      PX.closeDrawer();
+      PX.mapView.closeFilterPopover && PX.mapView.closeFilterPopover();
+    }
   }
 
   let routing = false;
@@ -306,28 +311,52 @@
         res.push({ kind: "zone", score: 0.5, html: `<span class="sr-emoji">📍</span><span class="sr-title">${esc(z.name)}</span><span class="sr-sub">${esc(L.name)}</span>`, go: () => PX.go(`map?z=${encodeURIComponent(z.id)}`) });
       }
     // Markers
+    let markerMatches = 0;
     for (const m of d.map.markers) {
       if (m.category === "location" && !PX.GAMES[PX.state.game].openWorld) continue; // plain doorways; open-world games list fly points and stakes here
-      const trExtra = m.trades
-        ? m.trades.map((t) => `${t.give} ${t.receive} ${t.nickname || ""} ${t.item || ""}`).join(" ")
-        : m.trade
-        ? `${m.trade.give} ${m.trade.receive} ${m.trade.nickname || ""} ${m.trade.item || ""}`
-        : "";
-      const tutorExtra = (m.tutorMoves || []).map((t) => (typeof t === "string" ? t : t.move)).join(" ");
-      const hay = PX.norm(
-        m.title + " " + (m.sub || "") + " " + trExtra + " " + tutorExtra + " " +
-        PX.markerSpecies(m).join(" ") + " " +
-        (m.party || []).map((x) => x.species).join(" ") + " " +
-        (m.shop || []).map((s) => s.name).join(" ")
-      );
-      if (!hay.includes(nq)) continue;
+      if (!PX.markerMatchesQuery(m, q)) continue;
+      markerMatches++;
       const c = PX.CATEGORIES[m.category] || {};
-      const icon = m.trade ? "⇄" : c.icon || "•";
+      const icon = m.trade ? "⇄" : (m.sub && PX.SUB_ICONS[m.sub]) || c.icon || "•";
       res.push({ kind: "marker", score: PX.norm(m.title).startsWith(nq) ? 1 : 2, html: `<span class="sr-emoji">${icon}</span><span class="sr-title">${esc(m.title)}</span><span class="sr-sub">${esc(m.map || "")}${PX.isFound(m.id) ? " · ✓" : ""}</span>`, go: () => PX.go(`map?m=${encodeURIComponent(m.id)}`) });
+    }
+    const goFilterMap = (fn) => {
+      if (PX.state.view !== "map") {
+        history.replaceState(null, "", `#/${PX.state.game}/map`);
+        setView("map");
+      }
+      PX.closeDrawer();
+      fn();
+    };
+    const subMatches = (d.map.allSubs || []).filter((s) => {
+      const nl = PX.norm(s.label);
+      return nl.includes(nq) || (nq.endsWith("s") && nl.includes(nq.slice(0, -1)));
+    });
+    const exactSub = subMatches.find((s) => {
+      const nl = PX.norm(s.label);
+      return nl === nq || nl + "s" === nq || nq + "s" === nl;
+    }) || (subMatches.length === 1 && PX.norm(subMatches[0].label).startsWith(nq) ? subMatches[0] : null);
+    const hasDexOrZone = res.some((r) => r.kind === "dex" || r.kind === "zone");
+    if (exactSub) {
+      res.push({
+        kind: "filter",
+        cls: "sr-filter-action",
+        score: -1,
+        html: `<span class="sr-emoji">${exactSub.icon}</span><span class="sr-title">Filter map: Only ${esc(exactSub.label)}</span><span class="sr-sub">Show only these ${exactSub.count} marker${exactSub.count === 1 ? "" : "s"} on the map</span>`,
+        go: () => goFilterMap(() => PX.mapView.soloSub(exactSub.cat, exactSub.key, { force: true, autoSwitchLayer: true, fitMatches: true })),
+      });
+    } else if (markerMatches > 0) {
+      res.push({
+        kind: "filter",
+        cls: "sr-filter-action",
+        score: hasDexOrZone ? 0.8 : -1,
+        html: `<span class="sr-emoji">${PX.svg("filter", 18)}</span><span class="sr-title">Filter map to “${esc(q)}”</span><span class="sr-sub">Show only ${markerMatches} matching marker${markerMatches === 1 ? "" : "s"} on the map</span>`,
+        go: () => goFilterMap(() => PX.mapView.applyTextFilter(q, { clearCats: true, matchExactSub: true, autoSwitchLayer: true, fitMatches: true })),
+      });
     }
     res.sort((a, b) => a.score - b.score);
     const top = res.slice(0, 40);
-    box.innerHTML = top.length ? top.map((r, i) => `<button class="sr-row" data-i="${i}">${r.html}</button>`).join("") + (res.length > 40 ? `<div class="sr-more">+${res.length - 40} more…</div>` : "") : `<div class="sr-more">No results</div>`;
+    box.innerHTML = top.length ? top.map((r, i) => `<button class="sr-row${r.cls ? " " + r.cls : ""}" data-i="${i}">${r.html}</button>`).join("") + (res.length > 40 ? `<div class="sr-more">+${res.length - 40} more…</div>` : "") : `<div class="sr-more">No results</div>`;
     box.classList.remove("hidden");
     box.querySelectorAll(".sr-row").forEach((b) =>
       b.addEventListener("click", () => {
@@ -435,7 +464,14 @@
       } else if (e.key === "[" && PX.state.view === "map") {
         e.preventDefault();
         toggleSidebar();
+      } else if ((e.key === "f" || e.key === "F") && !e.ctrlKey && !e.metaKey && !e.altKey && PX.state.view === "map") {
+        e.preventDefault();
+        PX.mapView.toggleFilterPopover && PX.mapView.toggleFilterPopover();
       } else if (e.key === "Escape") {
+        if (PX.mapView.isFilterPopoverOpen && PX.mapView.isFilterPopoverOpen()) {
+          PX.mapView.closeFilterPopover();
+          return;
+        }
         PX.closeDrawer();
         if (document.body.classList.contains("sidebar-open")) {
           document.body.classList.remove("sidebar-open");

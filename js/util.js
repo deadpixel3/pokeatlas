@@ -26,6 +26,8 @@
     progress: {}, // game -> Set of ids
     caught: {}, // game -> Set of norm species names
     hiddenCats: {}, // game -> Set
+    hiddenSubs: {}, // game -> Set of "cat::sub"
+    mapFilterQuery: {}, // game -> string (session-only text filter on map)
     hideFound: false,
     showLabels: true,
     showZones: true,
@@ -51,6 +53,119 @@
     location: { label: "Entrances", icon: "🚪", color: "#64748b", count: false },
   };
   PX.catLabel = (k) => ((PX.GAMES[PX.state.game] || {}).catLabels || {})[k] || (PX.CATEGORIES[k] || {}).label || k || "";
+
+  PX.SUB_ICONS = {
+    "In-Game Trade": "⇄",
+    "In-game trade": "⇄",
+    "Alolan Trade": "⇄",
+    "Move Tutor": "🎓",
+    "Move tutor": "🎓",
+    "Secret Technique": "🎓",
+    "Service NPC": "🔧",
+    "Service": "🔧",
+    "Prize Exchange": "🎰",
+    "Healer": "💚",
+    "Poké Mart": "🛒",
+    "Shop": "🛒",
+    "TM Shop": "💿",
+    "Evolution Stones": "💎",
+    "Pokémon Center": "🏥",
+    "Fly point": "🚕",
+    "Ominous Stake": "📌",
+    "Watt Trader": "⚡",
+    "Berry tree": "🍒",
+    "Max Mushrooms": "🍄",
+    "Daily": "🔄",
+    "Station": "🚂",
+    "Nursery": "🥚",
+    "League Card": "🪪",
+    "Diglett quest": "🔍",
+    "Hidden Diglett": "🕳️",
+    "Fixed spawn": "🐾",
+    "Legendary": "✨",
+    "Mythical": "✨",
+    "Gift": "🎁",
+    "Gimmighoul": "🪙",
+    "Tera Pokémon": "💎",
+    "Former Titan": "🗿",
+    "Titan": "🗿",
+    "Team Star": "⭐",
+    "Loyal Three": "👹",
+    "Story": "★",
+    "Post-game": "🌟",
+    "Champion": "👑",
+    "Champion Cup": "🏆",
+    "Pokémon League": "🏆",
+    "BB League": "🏆",
+    "Boss": "💀",
+    "Gym Trainer": "⚔️",
+    "Battle Café": "☕",
+    "Roaming": "🏃",
+    "Side battle": "⚔️",
+    "Isle of Armor": "🥋",
+    "Crown Tundra": "❄️",
+    "Entrance": "🚪",
+    "Exit": "↩",
+    "Dungeon Entrance": "⛰️",
+    "Region Travel": "🚢",
+  };
+  const EMPTY_SUB_LABELS = {
+    item: "Regular items",
+    hidden_item: "One-time hidden",
+    trainer: "Regular trainers",
+    gym: "Gyms",
+    npc: "Other NPCs",
+    tm: "TMs",
+    pokemon: "Other Pokémon",
+    location: "Other locations",
+  };
+  PX.subKeyId = (cat, sub) => `${cat}::${sub || ""}`;
+  PX.subLabel = (cat, sub) => (sub ? sub : EMPTY_SUB_LABELS[cat] || "Other");
+  PX.subIcon = (cat, sub) => (sub && PX.SUB_ICONS[sub]) || (PX.CATEGORIES[cat] && PX.CATEGORIES[cat].icon) || "•";
+
+  PX.markerSearchHay = (m) => {
+    if (m._hay !== undefined) return m._hay;
+    const trExtra = m.trades
+      ? m.trades.map((t) => `${t.give} ${t.receive} ${t.nickname || ""} ${t.item || ""}`).join(" ")
+      : m.trade
+      ? `${m.trade.give} ${m.trade.receive} ${m.trade.nickname || ""} ${m.trade.item || ""}`
+      : "";
+    const tutorExtra = (m.tutorMoves || []).map((t) => (typeof t === "string" ? t : t.move)).join(" ");
+    const catLbl = PX.catLabel(m.category);
+    m._hay = PX.norm(
+      (m.title || "") +
+        " " +
+        (m.sub || "") +
+        " " +
+        catLbl +
+        " " +
+        (m.map || "") +
+        " " +
+        trExtra +
+        " " +
+        tutorExtra +
+        " " +
+        PX.markerSpecies(m).join(" ") +
+        " " +
+        (m.party || []).map((x) => x.species).join(" ") +
+        " " +
+        (m.shop || []).map((s) => s.name).join(" ")
+    );
+    return m._hay;
+  };
+
+  PX.markerMatchesQuery = (m, query) => {
+    const raw = String(query || "").trim();
+    if (!raw) return true;
+    const tokens = raw
+      .split(/\s+/)
+      .map(PX.norm)
+      .filter(Boolean);
+    if (!tokens.length) return true;
+    const hay = PX.markerSearchHay(m);
+    for (const tok of tokens) if (!hay.includes(tok)) return false;
+    return true;
+  };
 
   PX.ENC_LABELS = {
     land: "🌿 Grass / Cave",
@@ -141,7 +256,48 @@
       d.movesByNorm[PX.norm(name)] = mv;
     }
     d.markersById = {};
-    for (const m of d.map.markers) d.markersById[m.id] = m;
+    const catSubMaps = {};
+    for (const m of d.map.markers) {
+      d.markersById[m.id] = m;
+      delete m._hay;
+      const cat = m.category;
+      const sub = m.sub || "";
+      const sm = (catSubMaps[cat] = catSubMaps[cat] || {});
+      let entry = sm[sub];
+      if (!entry) {
+        entry = sm[sub] = {
+          cat,
+          key: sub,
+          id: PX.subKeyId(cat, sub),
+          label: PX.subLabel(cat, sub),
+          icon: PX.subIcon(cat, sub),
+          count: 0,
+          byLayer: {},
+        };
+      }
+      entry.count++;
+      entry.byLayer[m.layer] = (entry.byLayer[m.layer] || 0) + 1;
+    }
+    d.map.catSubs = {};
+    d.map.allSubs = [];
+    for (const cat of Object.keys(PX.CATEGORIES)) {
+      const sm = catSubMaps[cat];
+      if (!sm) continue;
+      const list = Object.values(sm).sort((a, b) => {
+        if (cat === "npc") {
+          if (a.key === "" && b.key !== "") return 1;
+          if (b.key === "" && a.key !== "") return -1;
+        } else {
+          if (a.key === "" && b.key !== "") return -1;
+          if (b.key === "" && a.key !== "") return 1;
+        }
+        return b.count - a.count || a.label.localeCompare(b.label);
+      });
+      d.map.catSubs[cat] = list;
+      if (list.length > 1) {
+        for (const s of list) d.map.allSubs.push(s);
+      }
+    }
     d.zonesById = {};
     for (const L of d.map.layers) for (const z of L.zones || []) if (!d.zonesById[z.id]) d.zonesById[z.id] = { ...z, layer: L.id };
     // availability: species -> [{zoneId, zoneName, method, min, max, rate, ver}]
@@ -428,7 +584,10 @@
     }
     try {
       const prefs = JSON.parse(localStorage.getItem("pokeatlas_prefs") || "{}");
-      for (const g of Object.keys(PX.GAMES)) PX.state.hiddenCats[g] = new Set((prefs.hiddenCats || {})[g] || []);
+      for (const g of Object.keys(PX.GAMES)) {
+        PX.state.hiddenCats[g] = new Set((prefs.hiddenCats || {})[g] || []);
+        PX.state.hiddenSubs[g] = new Set((prefs.hiddenSubs || {})[g] || []);
+      }
       PX.state.hideFound = !!prefs.hideFound;
       PX.state.showLabels = prefs.showLabels !== false;
       PX.state.showZones = prefs.showZones !== false;
@@ -458,12 +617,15 @@
   };
   PX.savePrefs = () => {
     const hc = {};
+    const hs = {};
     for (const [g, s] of Object.entries(PX.state.hiddenCats)) hc[g] = [...s];
+    for (const [g, s] of Object.entries(PX.state.hiddenSubs)) hs[g] = [...s];
     try {
       localStorage.setItem(
         "pokeatlas_prefs",
         JSON.stringify({
           hiddenCats: hc,
+          hiddenSubs: hs,
           hideFound: PX.state.hideFound,
           showLabels: PX.state.showLabels,
           showZones: PX.state.showZones,
@@ -575,6 +737,9 @@
     chevron: '<polyline points="6 9 12 15 18 9"/>',
     pin: '<path d="M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10z"/><circle cx="12" cy="11" r="2.2"/>',
     check: '<polyline points="4.5 12.5 9.5 17.5 19.5 7.5"/>',
+    filter: '<polygon points="3 5 21 5 14 13.2 14 19 10 21 10 13.2 3 5"/>',
+    search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.8-3.8"/>',
+    x: '<path d="M6 6l12 12M18 6l-12 12"/>',
   };
   PX.svg = (name, size = 14, cls = "") =>
     `<svg class="px-ico${cls ? " " + cls : ""}" viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PX.SVG[name] || PX.SVG.any}</svg>`;

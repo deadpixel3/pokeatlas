@@ -26,6 +26,9 @@
     _dragging: false,
     _longPressedId: null,
     _suppressClickUntil: 0,
+    _expandedCats: new Set(),
+    _filterSearch: "",
+    _filterPopoverOpen: false,
   });
 
   let CRS = null;
@@ -186,6 +189,7 @@
           MV.map.invalidateSize({ animate: false, pan: false });
           MV.updateMinZoom(true);
           MV.syncViewport(false);
+          positionFilterPopover();
         });
       }).observe($("map-wrap"));
     }
@@ -409,7 +413,293 @@
   }
   MV.layer = (id = MV.layerId) => data().layers.find((l) => l.id === id) || data().layers[0];
 
-  // ---------------- Sidebar ----------------
+  // ---------------- Filter helpers ----------------
+  function hiddenCats() {
+    const g = PX.state.game;
+    return PX.state.hiddenCats[g] || (PX.state.hiddenCats[g] = new Set());
+  }
+  function hiddenSubs() {
+    const g = PX.state.game;
+    return PX.state.hiddenSubs[g] || (PX.state.hiddenSubs[g] = new Set());
+  }
+  function mapQuery() {
+    return String((PX.state.mapFilterQuery && PX.state.mapFilterQuery[PX.state.game]) || "").trim();
+  }
+  function setMapQuery(q) {
+    PX.state.mapFilterQuery = PX.state.mapFilterQuery || {};
+    PX.state.mapFilterQuery[PX.state.game] = String(q || "").trim();
+  }
+  function presentCategories() {
+    const cs = (data() && data().catSubs) || {};
+    return Object.keys(PX.CATEGORIES).filter((k) => cs[k] && cs[k].length);
+  }
+  function subList(cat) {
+    return ((data() && data().catSubs) || {})[cat] || [];
+  }
+  function catState(cat) {
+    if (hiddenCats().has(cat)) return "off";
+    const subs = subList(cat);
+    if (subs.length <= 1) return "on";
+    const hs = hiddenSubs();
+    let hid = 0;
+    for (const s of subs) if (hs.has(s.id)) hid++;
+    if (hid === 0) return "on";
+    if (hid >= subs.length) return "off";
+    return "partial";
+  }
+  function isSubOn(cat, subKey) {
+    return !hiddenCats().has(cat) && !hiddenSubs().has(PX.subKeyId(cat, subKey));
+  }
+  function isCatSoloed(cat) {
+    if (mapQuery()) return false;
+    if (catState(cat) !== "on") return false;
+    const hc = hiddenCats();
+    return presentCategories().every((c) => c === cat || hc.has(c));
+  }
+  function isSubSoloed(cat, subKey) {
+    if (mapQuery()) return false;
+    const hc = hiddenCats();
+    const hs = hiddenSubs();
+    if (hc.has(cat)) return false;
+    if (!presentCategories().every((c) => c === cat || hc.has(c))) return false;
+    const subs = subList(cat);
+    if (subs.length <= 1) return true;
+    return subs.every((s) => (s.key === subKey ? !hs.has(s.id) : hs.has(s.id)));
+  }
+  function hasMarkerFilter() {
+    const hc = hiddenCats();
+    const hs = hiddenSubs();
+    return hc.size > 0 || hs.size > 0 || !!mapQuery();
+  }
+  function isAnyFilterActive() {
+    return hasMarkerFilter() || !!PX.state.hideFound;
+  }
+
+  function clearSearchInputs() {
+    MV._filterSearch = "";
+    const a = $("mfp-search");
+    const b = $("sidebar-filter-search");
+    if (a && a.value) a.value = "";
+    if (b && b.value) b.value = "";
+    $("mfp-search-clear")?.classList.add("hidden");
+  }
+
+  function syncToggleCheckboxes() {
+    if ($("chk-hide-found")) $("chk-hide-found").checked = !!PX.state.hideFound;
+    if ($("mfp-hide-found")) $("mfp-hide-found").checked = !!PX.state.hideFound;
+    if ($("chk-show-labels")) $("chk-show-labels").checked = !!PX.state.showLabels;
+    if ($("mfp-show-labels")) $("mfp-show-labels").checked = !!PX.state.showLabels;
+    if ($("chk-zones")) $("chk-zones").checked = !!PX.state.showZones;
+    if ($("mfp-zones")) $("mfp-zones").checked = !!PX.state.showZones;
+  }
+
+  function applyFilterChange() {
+    renderMarkers();
+    renderFilterUI();
+  }
+
+  function toggleCat(cat) {
+    const hc = hiddenCats();
+    const hs = hiddenSubs();
+    const subs = subList(cat);
+    if (catState(cat) === "on") {
+      hc.add(cat);
+      for (const s of subs) hs.delete(s.id);
+    } else {
+      hc.delete(cat);
+      for (const s of subs) hs.delete(s.id);
+    }
+    PX.savePrefs();
+    applyFilterChange();
+  }
+
+  function toggleSub(cat, subKey) {
+    const hc = hiddenCats();
+    const hs = hiddenSubs();
+    const subs = subList(cat);
+    if (hc.has(cat)) {
+      hc.delete(cat);
+      for (const s of subs) {
+        if (s.key === subKey) hs.delete(s.id);
+        else hs.add(s.id);
+      }
+    } else {
+      const sid = PX.subKeyId(cat, subKey);
+      if (hs.has(sid)) hs.delete(sid);
+      else hs.add(sid);
+      if (subs.length && subs.every((s) => hs.has(s.id))) {
+        hc.add(cat);
+        for (const s of subs) hs.delete(s.id);
+      }
+    }
+    PX.savePrefs();
+    applyFilterChange();
+  }
+
+  function soloCat(cat, force = false) {
+    const g = PX.state.game;
+    if (!force && isCatSoloed(cat)) {
+      MV.resetFilters(false);
+      return;
+    }
+    PX.state.hiddenCats[g] = new Set(presentCategories().filter((c) => c !== cat));
+    PX.state.hiddenSubs[g] = new Set();
+    setMapQuery("");
+    clearSearchInputs();
+    PX.savePrefs();
+    applyFilterChange();
+  }
+
+  MV.soloSub = (cat, subKey, opts = {}) => {
+    const g = PX.state.game;
+    if (!opts.force && isSubSoloed(cat, subKey)) {
+      MV.resetFilters(false);
+      return;
+    }
+    const subs = subList(cat);
+    PX.state.hiddenCats[g] = new Set(presentCategories().filter((c) => c !== cat));
+    PX.state.hiddenSubs[g] = new Set(subs.filter((s) => s.key !== subKey).map((s) => s.id));
+    setMapQuery("");
+    clearSearchInputs();
+    MV._expandedCats.add(cat);
+    PX.savePrefs();
+    applyFilterChange();
+    if (opts.autoSwitchLayer) ensureMatchesVisibleOnLayer(opts.fitMatches);
+  };
+
+  MV.resetFilters = (alsoHideFound = false) => {
+    const g = PX.state.game;
+    PX.state.hiddenCats[g] = new Set();
+    PX.state.hiddenSubs[g] = new Set();
+    setMapQuery("");
+    clearSearchInputs();
+    if (alsoHideFound && PX.state.hideFound) {
+      PX.state.hideFound = false;
+      syncToggleCheckboxes();
+    }
+    PX.savePrefs();
+    applyFilterChange();
+  };
+
+  function hideAllCats() {
+    const g = PX.state.game;
+    PX.state.hiddenCats[g] = new Set(presentCategories());
+    PX.state.hiddenSubs[g] = new Set();
+    PX.savePrefs();
+    applyFilterChange();
+  }
+
+  function findExactSubMatch(q) {
+    const nq = PX.norm(q);
+    if (!nq) return null;
+    const allSubs = (data() && data().allSubs) || [];
+    const exact = allSubs.filter((s) => {
+      const nl = PX.norm(s.label);
+      return nl === nq || nl + "s" === nq || nq + "s" === nl;
+    });
+    return exact.length === 1 ? exact[0] : null;
+  }
+
+  function ensureMatchesVisibleOnLayer(fitMatches = false) {
+    const curMatches = data().markers.filter((m) => m.layer === MV.layerId && passesFilters(m));
+    if (!curMatches.length) {
+      const counts = {};
+      for (const m of data().markers) {
+        if (passesFilters(m)) counts[m.layer] = (counts[m.layer] || 0) + 1;
+      }
+      const best = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
+      if (best && best[0] !== MV.layerId) {
+        pushHistory();
+        MV.loadLayer(best[0], true);
+      }
+      return;
+    }
+    if (fitMatches && curMatches.length && curMatches.length <= 60 && MV.map) {
+      if (curMatches.length === 1) {
+        MV.flyTo(MV.layerId, curMatches[0].x, curMatches[0].y, Math.max(MV.map.getZoom(), -0.5));
+      } else {
+        const b = L.latLngBounds(curMatches.map((m) => ll(m.x, m.y)));
+        MV.map.fitBounds(b, { maxZoom: 0, padding: [50, 50], animate: true });
+      }
+    }
+  }
+
+  MV.applyTextFilter = (q, opts = {}) => {
+    const clean = String(q || "").trim();
+    if (!clean) {
+      setMapQuery("");
+      applyFilterChange();
+      return;
+    }
+    if (opts.matchExactSub) {
+      const sub = findExactSubMatch(clean);
+      if (sub) {
+        MV.soloSub(sub.cat, sub.key, { force: true, autoSwitchLayer: opts.autoSwitchLayer, fitMatches: opts.fitMatches });
+        return;
+      }
+    }
+    if (opts.clearCats) {
+      const g = PX.state.game;
+      PX.state.hiddenCats[g] = new Set();
+      PX.state.hiddenSubs[g] = new Set();
+      PX.savePrefs();
+    }
+    setMapQuery(clean);
+    clearSearchInputs();
+    applyFilterChange();
+    if (opts.autoSwitchLayer) ensureMatchesVisibleOnLayer(opts.fitMatches);
+  };
+
+  function positionFilterPopover() {
+    const pop = $("map-filter-popover");
+    const hud = document.querySelector(".map-hud-tl");
+    const wrap = $("map-wrap");
+    if (!pop || !hud || !wrap || pop.classList.contains("hidden")) return;
+    const hr = hud.getBoundingClientRect();
+    const wr = wrap.getBoundingClientRect();
+    const top = Math.max(54, Math.round(hr.bottom - wr.top + 8));
+    pop.style.top = `${top}px`;
+    pop.style.maxHeight = `min(72vh, calc(100% - ${top + 16}px))`;
+  }
+
+  MV.isFilterPopoverOpen = () => !!MV._filterPopoverOpen;
+
+  MV.closeFilterPopover = () => {
+    if (!MV._filterPopoverOpen) return;
+    MV._filterPopoverOpen = false;
+    $("map-filter-popover")?.classList.add("hidden");
+    const btn = $("btn-map-filters");
+    if (btn) {
+      btn.setAttribute("aria-expanded", "false");
+      btn.classList.remove("open");
+    }
+  };
+
+  MV.toggleFilterPopover = (forceOpen) => {
+    const next = forceOpen !== undefined ? !!forceOpen : !MV._filterPopoverOpen;
+    if (!next) {
+      MV.closeFilterPopover();
+      return;
+    }
+    MV._filterPopoverOpen = true;
+    const pop = $("map-filter-popover");
+    const btn = $("btn-map-filters");
+    if (pop) {
+      pop.classList.remove("hidden");
+      renderFilterUI();
+      positionFilterPopover();
+    }
+    if (btn) {
+      btn.setAttribute("aria-expanded", "true");
+      btn.classList.add("open");
+    }
+    if (!TOUCH) {
+      const inp = $("mfp-search");
+      if (inp) setTimeout(() => inp.focus(), 10);
+    }
+  };
+
+  // ---------------- Sidebar & Map Filter Controls ----------------
   function bindSidebar() {
     const onLayerPick = (e) => {
       pushHistory();
@@ -425,33 +715,186 @@
       renderVersion();
       if (MV._zoneOpen) MV.openZone(MV._zoneOpen);
     });
-    $("chk-hide-found").addEventListener("change", (e) => {
+    const onHideFound = (e) => {
       PX.state.hideFound = e.target.checked;
+      syncToggleCheckboxes();
       PX.savePrefs();
-      renderMarkers();
-    });
-    $("chk-show-labels").addEventListener("change", (e) => {
+      applyFilterChange();
+    };
+    const onShowLabels = (e) => {
       PX.state.showLabels = e.target.checked;
+      syncToggleCheckboxes();
       PX.savePrefs();
       renderLabels();
-    });
-    $("chk-zones").addEventListener("change", (e) => {
+    };
+    const onShowZones = (e) => {
       PX.state.showZones = e.target.checked;
+      syncToggleCheckboxes();
       PX.savePrefs();
       renderZones();
+    };
+    $("chk-hide-found").addEventListener("change", onHideFound);
+    $("mfp-hide-found")?.addEventListener("change", onHideFound);
+    $("chk-show-labels").addEventListener("change", onShowLabels);
+    $("mfp-show-labels")?.addEventListener("change", onShowLabels);
+    $("chk-zones").addEventListener("change", onShowZones);
+    $("mfp-zones")?.addEventListener("change", onShowZones);
+
+    $("btn-show-all").addEventListener("click", () => MV.resetFilters(false));
+    $("btn-hide-all").addEventListener("click", hideAllCats);
+    $("mfp-show-all")?.addEventListener("click", () => MV.resetFilters(false));
+    $("mfp-hide-all")?.addEventListener("click", hideAllCats);
+    $("mfp-reset")?.addEventListener("click", () => MV.resetFilters(true));
+    $("mfp-close")?.addEventListener("click", MV.closeFilterPopover);
+    $("btn-map-filters")?.addEventListener("click", () => MV.toggleFilterPopover());
+
+    // Close popover when clicking outside on map/page
+    document.addEventListener("pointerdown", (e) => {
+      if (!MV._filterPopoverOpen) return;
+      if (e.target.closest("#map-filter-popover") || e.target.closest("#btn-map-filters")) return;
+      MV.closeFilterPopover();
+    }, true);
+
+    const onFilterSearchInput = (e) => {
+      MV._filterSearch = e.target.value;
+      const other = e.target.id === "mfp-search" ? $("sidebar-filter-search") : $("mfp-search");
+      if (other && other.value !== MV._filterSearch) other.value = MV._filterSearch;
+      $("mfp-search-clear")?.classList.toggle("hidden", !MV._filterSearch);
+      renderFilterUI();
+    };
+    const onFilterSearchKeydown = (e) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        if (MV._filterSearch) {
+          clearSearchInputs();
+          renderFilterUI();
+        } else if (e.target.id === "mfp-search") {
+          MV.closeFilterPopover();
+        } else {
+          e.target.blur();
+        }
+        return;
+      }
+      if (e.key === "Enter") {
+        const q = MV._filterSearch.trim();
+        if (!q) return;
+        e.preventDefault();
+        // Check exact subtype or single matching subtype in filtered list
+        const exact = findExactSubMatch(q);
+        if (exact) {
+          MV.soloSub(exact.cat, exact.key, { force: true, autoSwitchLayer: false });
+          return;
+        }
+        const nq = PX.norm(q);
+        const matchedSubs = ((data() && data().allSubs) || []).filter((s) => PX.norm(s.label).includes(nq));
+        if (matchedSubs.length === 1) {
+          MV.soloSub(matchedSubs[0].cat, matchedSubs[0].key, { force: true, autoSwitchLayer: false });
+          return;
+        }
+        MV.applyTextFilter(q, { clearCats: true, autoSwitchLayer: false });
+      }
+    };
+    $("mfp-search")?.addEventListener("input", onFilterSearchInput);
+    $("mfp-search")?.addEventListener("keydown", onFilterSearchKeydown);
+    $("sidebar-filter-search")?.addEventListener("input", onFilterSearchInput);
+    $("sidebar-filter-search")?.addEventListener("keydown", onFilterSearchKeydown);
+    $("mfp-search-clear")?.addEventListener("click", () => {
+      clearSearchInputs();
+      renderFilterUI();
+      $("mfp-search")?.focus();
     });
-    $("btn-show-all").addEventListener("click", () => {
-      PX.state.hiddenCats[PX.state.game] = new Set();
-      PX.savePrefs();
-      renderCategories();
-      renderMarkers();
+
+    const onTreeClick = (e) => {
+      const expBtn = e.target.closest("[data-exp-cat]");
+      if (expBtn) {
+        const cat = expBtn.dataset.expCat;
+        if (MV._expandedCats.has(cat)) MV._expandedCats.delete(cat);
+        else MV._expandedCats.add(cat);
+        renderFilterTrees();
+        return;
+      }
+      const onlySub = e.target.closest("[data-only-sub]");
+      if (onlySub) {
+        MV.soloSub(onlySub.dataset.cat, onlySub.dataset.onlySub);
+        return;
+      }
+      const onlyCat = e.target.closest("[data-only-cat]");
+      if (onlyCat) {
+        soloCat(onlyCat.dataset.onlyCat);
+        return;
+      }
+      const subBtn = e.target.closest("[data-toggle-sub]");
+      if (subBtn) {
+        if (e.altKey || e.metaKey) MV.soloSub(subBtn.dataset.cat, subBtn.dataset.toggleSub);
+        else toggleSub(subBtn.dataset.cat, subBtn.dataset.toggleSub);
+        return;
+      }
+      const catBtn = e.target.closest("[data-toggle-cat]");
+      if (catBtn) {
+        if (e.altKey || e.metaKey) soloCat(catBtn.dataset.toggleCat);
+        else toggleCat(catBtn.dataset.toggleCat);
+      }
+    };
+    $("mfp-tree")?.addEventListener("click", onTreeClick);
+    $("category-list")?.addEventListener("click", onTreeClick);
+
+    const onTextActionClick = (e) => {
+      const applyBtn = e.target.closest("[data-apply-text-filter]");
+      if (applyBtn) {
+        MV.applyTextFilter(applyBtn.dataset.applyTextFilter, { clearCats: true, autoSwitchLayer: false });
+        return;
+      }
+      if (e.target.closest("[data-clear-text-filter]")) {
+        setMapQuery("");
+        applyFilterChange();
+      }
+    };
+    $("mfp-text-action")?.addEventListener("click", onTextActionClick);
+    $("sidebar-text-action")?.addEventListener("click", onTextActionClick);
+
+    $("mfp-other-layers")?.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-jump-layer]");
+      if (!btn) return;
+      pushHistory();
+      MV.loadLayer(btn.dataset.jumpLayer, true);
     });
-    $("btn-hide-all").addEventListener("click", () => {
-      PX.state.hiddenCats[PX.state.game] = new Set(Object.keys(PX.CATEGORIES));
-      PX.savePrefs();
-      renderCategories();
-      renderMarkers();
+
+    $("map-active-filters")?.addEventListener("click", (e) => {
+      const jump = e.target.closest("[data-jump-layer]");
+      if (jump) {
+        pushHistory();
+        MV.loadLayer(jump.dataset.jumpLayer, true);
+        return;
+      }
+      if (e.target.closest("[data-reset-all]")) {
+        MV.resetFilters(true);
+        return;
+      }
+      if (e.target.closest("[data-clear-query]")) {
+        setMapQuery("");
+        applyFilterChange();
+        return;
+      }
+      if (e.target.closest("[data-clear-hide-found]")) {
+        PX.state.hideFound = false;
+        syncToggleCheckboxes();
+        PX.savePrefs();
+        applyFilterChange();
+        return;
+      }
+      const rmSub = e.target.closest("[data-rm-sub]");
+      if (rmSub) {
+        if (isSubSoloed(rmSub.dataset.cat, rmSub.dataset.rmSub)) MV.resetFilters(false);
+        else toggleSub(rmSub.dataset.cat, rmSub.dataset.rmSub);
+        return;
+      }
+      const rmCat = e.target.closest("[data-rm-cat]");
+      if (rmCat) {
+        if (isCatSoloed(rmCat.dataset.rmCat)) MV.resetFilters(false);
+        else toggleCat(rmCat.dataset.rmCat);
+      }
     });
+
     $("btn-back-camera").addEventListener("click", popHistory);
     $("btn-export-progress").addEventListener("click", () => {
       const blob = new Blob([JSON.stringify({ game: PX.state.game, found: [...PX.found()], caught: [...PX.caught()] }, null, 1)], { type: "application/json" });
@@ -501,7 +944,7 @@
     });
     document.addEventListener("px:progress", (e) => {
       updateProgress();
-      renderCategories();
+      renderFilterUI();
       if (e.detail && e.detail.id) refreshMarker(e.detail.id);
     });
     document.addEventListener("px:caught", (e) => {
@@ -592,35 +1035,292 @@
     );
   }
 
-  function renderCategories() {
-    const g = PX.state.game;
-    const hidden = PX.state.hiddenCats[g];
+  function renderTextActionBox(el) {
+    if (!el || !PX.state.data) return;
+    const sq = MV._filterSearch.trim();
+    const activeQ = mapQuery();
+    if (sq) {
+      const allMatches = data().markers.filter((m) => PX.markerMatchesQuery(m, sq));
+      const hereMatches = allMatches.filter((m) => m.layer === MV.layerId);
+      const multiLayer = data().layers.length > 1;
+      const cntTxt = multiLayer ? `${hereMatches.length} here · ${allMatches.length} total` : `${allMatches.length} markers`;
+      el.innerHTML = `<button type="button" class="mfp-text-apply" data-apply-text-filter="${esc(sq)}">
+        <span>Filter map to “${esc(sq)}”</span>
+        <span class="cnt">${esc(cntTxt)}</span>
+      </button>`;
+      el.classList.remove("hidden");
+    } else if (activeQ) {
+      const hereMatches = data().markers.filter((m) => m.layer === MV.layerId && passesFilters(m)).length;
+      el.innerHTML = `<div class="mfp-active-q">
+        <span>Keyword: “${esc(activeQ)}” (${hereMatches} shown)</span>
+        <button type="button" class="link-btn" data-clear-text-filter="1">Clear</button>
+      </div>`;
+      el.classList.remove("hidden");
+    } else {
+      el.innerHTML = "";
+      el.classList.add("hidden");
+    }
+  }
+
+  function buildFilterTreeHtml(scope) {
     const ms = data().markers;
     const found = PX.found();
-    const el = $("category-list");
-    el.innerHTML = Object.entries(PX.CATEGORIES)
-      .map(([k, c]) => {
-        const all = ms.filter((m) => m.category === k);
-        if (!all.length) return "";
-        const f = all.filter((m) => found.has(m.id)).length;
-        return `<button class="cat-btn ${hidden.has(k) ? "off" : ""}" data-cat="${k}" style="--cc:${c.color}">
-          <span class="cat-icon">${c.icon}</span><span class="cat-name">${esc(PX.catLabel(k))}</span>
-          <span class="cat-count">${c.count ? `${f}/${all.length}` : all.length}</span></button>`;
-      })
-      .join("");
-    el.querySelectorAll(".cat-btn").forEach((b) =>
-      b.addEventListener("click", (e) => {
-        const k = b.dataset.cat;
-        if (e.altKey || e.metaKey) {
-          // solo
-          PX.state.hiddenCats[g] = new Set(Object.keys(PX.CATEGORIES).filter((x) => x !== k));
-        } else if (hidden.has(k)) hidden.delete(k);
-        else hidden.add(k);
-        PX.savePrefs();
-        renderCategories();
-        renderMarkers();
-      })
-    );
+    const sq = MV._filterSearch.trim();
+    const nq = PX.norm(sq);
+    const layerId = MV.layerId;
+    const multiLayer = data().layers.length > 1;
+
+    // Precompute per-category counts for current scope
+    const catTotals = {};
+    const catFound = {};
+    const catHere = {};
+    for (const m of ms) {
+      catTotals[m.category] = (catTotals[m.category] || 0) + 1;
+      if (m.layer === layerId) catHere[m.category] = (catHere[m.category] || 0) + 1;
+      if (found.has(m.id)) catFound[m.category] = (catFound[m.category] || 0) + 1;
+    }
+
+    let html = "";
+    for (const k of presentCategories()) {
+      const c = PX.CATEGORIES[k];
+      const label = PX.catLabel(k);
+      const subs = subList(k);
+      const hasSubs = subs.length > 1;
+      const catMatches = !nq || PX.norm(label).includes(nq) || PX.norm(k).includes(nq);
+      const matchedSubs = hasSubs
+        ? nq
+          ? subs.filter((s) => PX.norm(s.label).includes(nq))
+          : subs
+        : [];
+      if (nq && !catMatches && !matchedSubs.length) continue;
+
+      const st = catState(k);
+      const soloed = isCatSoloed(k);
+      const expanded = hasSubs && ((nq && matchedSubs.length > 0) || MV._expandedCats.has(k) || st === "partial");
+      const subsToShow = nq && !catMatches ? matchedSubs : subs;
+
+      const total = catTotals[k] || 0;
+      const here = catHere[k] || 0;
+      const f = catFound[k] || 0;
+      const countText =
+        scope === "layer" && multiLayer
+          ? here === total
+            ? String(here)
+            : `${here} / ${total}`
+          : c.count
+          ? `${f}/${total}`
+          : String(total);
+      const countTitle =
+        scope === "layer" && multiLayer
+          ? `${here} on this map, ${total} across ${PX.GAMES[PX.state.game].short}`
+          : c.count
+          ? `${f} of ${total} found`
+          : `${total} markers`;
+
+      const chkChar = st === "on" ? "✓" : st === "partial" ? "−" : "";
+      html += `<div class="cat-group ${st === "off" ? "off" : ""} ${expanded ? "expanded" : ""}" style="--cc:${c.color}">
+        <div class="cat-row">
+          <button type="button" class="cat-main-btn" data-toggle-cat="${esc(k)}" title="Toggle ${esc(label)}">
+            <span class="cat-chk ${st}">${chkChar}</span>
+            <span class="cat-icon">${c.icon}</span>
+            <span class="cat-name">${esc(label)}</span>
+            <span class="cat-count" title="${esc(countTitle)}">${esc(countText)}</span>
+          </button>
+          <button type="button" class="cat-only-btn ${soloed ? "soloed" : ""}" data-only-cat="${esc(k)}" title="${soloed ? "Show all markers" : `Show only ${label}`}">${soloed ? "Only ✓" : "Only"}</button>
+          ${hasSubs ? `<button type="button" class="cat-exp-btn" data-exp-cat="${esc(k)}" aria-expanded="${expanded}" title="${expanded ? "Collapse" : "Show"} subtypes">${PX.svg("chevron", 14)}</button>` : ""}
+        </div>`;
+
+      if (hasSubs && expanded) {
+        html += `<div class="cat-subs">`;
+        for (const s of subsToShow) {
+          const on = isSubOn(k, s.key);
+          const sSolo = isSubSoloed(k, s.key);
+          const sHere = s.byLayer[layerId] || 0;
+          const sCount =
+            scope === "layer" && multiLayer
+              ? sHere === s.count
+                ? String(sHere)
+                : `${sHere} / ${s.count}`
+              : String(s.count);
+          const sZero = scope === "layer" && multiLayer && sHere === 0;
+          const sTitle = multiLayer ? `${sHere} on this map, ${s.count} total` : `${s.count} markers`;
+          html += `<div class="sub-row ${on ? "" : "off"} ${sZero ? "zero" : ""}">
+            <button type="button" class="sub-main-btn" data-toggle-sub="${esc(s.key)}" data-cat="${esc(k)}" title="Toggle ${esc(s.label)}">
+              <span class="cat-chk ${on ? "on" : "off"}">${on ? "✓" : ""}</span>
+              <span class="sub-icon">${s.icon}</span>
+              <span class="sub-name">${esc(s.label)}</span>
+              <span class="sub-count" title="${esc(sTitle)}">${esc(sCount)}</span>
+            </button>
+            <button type="button" class="cat-only-btn ${sSolo ? "soloed" : ""}" data-only-sub="${esc(s.key)}" data-cat="${esc(k)}" title="${sSolo ? "Show all markers" : `Show only ${s.label}`}">${sSolo ? "Only ✓" : "Only"}</button>
+          </div>`;
+        }
+        html += `</div>`;
+      }
+      html += `</div>`;
+    }
+    if (!html) {
+      html = `<div class="mfp-empty">No matching category or type. Use “Filter map to ‘${esc(sq)}’” above to match marker names directly.</div>`;
+    }
+    return html;
+  }
+
+  function renderFilterTrees() {
+    if (!PX.state.data || !MV.layerId) return;
+    renderTextActionBox($("mfp-text-action"));
+    renderTextActionBox($("sidebar-text-action"));
+    const sideEl = $("category-list");
+    if (sideEl) sideEl.innerHTML = buildFilterTreeHtml("game");
+    const popEl = $("mfp-tree");
+    if (popEl && MV._filterPopoverOpen) popEl.innerHTML = buildFilterTreeHtml("layer");
+  }
+
+  function renderActiveFilterHud() {
+    if (!PX.state.data || !MV.layerId) return;
+    const ms = data().markers;
+    const layerAll = ms.filter((m) => m.layer === MV.layerId);
+    const layerShown = layerAll.filter(passesFilters);
+    const filtered = isAnyFilterActive();
+    const mFiltered = hasMarkerFilter();
+    const q = mapQuery();
+
+    // Other-layer match counts (when filtered)
+    const otherLayerCounts = [];
+    if (mFiltered && data().layers.length > 1) {
+      const byL = {};
+      for (const m of ms) {
+        if (m.layer !== MV.layerId && passesFilters(m)) byL[m.layer] = (byL[m.layer] || 0) + 1;
+      }
+      for (const L of data().layers) {
+        if (byL[L.id]) otherLayerCounts.push({ id: L.id, name: L.name, count: byL[L.id] });
+      }
+      otherLayerCounts.sort((a, b) => b.count - a.count);
+    }
+
+    // Popover header summary & reset button & other-layers footer
+    const sumEl = $("mfp-summary");
+    if (sumEl) {
+      sumEl.textContent = filtered ? `${layerShown.length} / ${layerAll.length} shown` : `${layerAll.length} on map`;
+    }
+    $("mfp-reset")?.classList.toggle("hidden", !filtered);
+    const otherEl = $("mfp-other-layers");
+    if (otherEl) {
+      if (otherLayerCounts.length) {
+        otherEl.innerHTML = `<span>${layerShown.length ? "Also on:" : "Found on:"}</span>${otherLayerCounts
+          .map((x) => `<button type="button" class="mfp-layer-jump" data-jump-layer="${esc(x.id)}">${esc(x.name)} (${x.count})</button>`)
+          .join("")}`;
+        otherEl.classList.remove("hidden");
+      } else {
+        otherEl.innerHTML = "";
+        otherEl.classList.add("hidden");
+      }
+    }
+
+    // HUD button state & active filter chips
+    const btn = $("btn-map-filters");
+    const badge = $("map-filter-badge");
+    const chipsEl = $("map-active-filters");
+    if (btn) btn.classList.toggle("active", filtered);
+
+    if (!filtered) {
+      badge?.classList.add("hidden");
+      if (chipsEl) {
+        chipsEl.innerHTML = "";
+        chipsEl.classList.add("hidden");
+      }
+      positionFilterPopover();
+      return;
+    }
+
+    // Collect enabled & disabled items to decide concise chips
+    const cats = presentCategories();
+    const enabledItems = [];
+    let hiddenCount = 0;
+    for (const cat of cats) {
+      const st = catState(cat);
+      const c = PX.CATEGORIES[cat];
+      if (st === "on") {
+        enabledItems.push({ kind: "cat", cat, label: PX.catLabel(cat), icon: c.icon, color: c.color });
+      } else if (st === "off") {
+        hiddenCount++;
+      } else {
+        for (const s of subList(cat)) {
+          if (isSubOn(cat, s.key)) {
+            enabledItems.push({ kind: "sub", cat, sub: s.key, label: s.label, icon: s.icon, color: c.color });
+          } else {
+            hiddenCount++;
+          }
+        }
+      }
+    }
+
+    const chips = [];
+    if (q) {
+      chips.push(
+        `<span class="maf-chip" style="--cc:var(--accent)"><span>🔍 “${esc(q)}”</span><span class="maf-chip-cnt">${layerShown.length}</span><button type="button" class="maf-chip-x" data-clear-query="1" aria-label="Clear keyword filter" title="Clear keyword filter">✕</button></span>`
+      );
+    }
+
+    const catsFiltered = hiddenCats().size > 0 || hiddenSubs().size > 0;
+    if (catsFiltered) {
+      if (enabledItems.length === 0) {
+        chips.push(`<button type="button" class="maf-reset" data-reset-all="1">All markers hidden · Show all</button>`);
+      } else if (enabledItems.length <= 2) {
+        for (const it of enabledItems) {
+          const itemHere = layerShown.filter((m) => m.category === it.cat && (it.kind === "cat" || (m.sub || "") === it.sub)).length;
+          const attr = it.kind === "sub" ? `data-rm-sub="${esc(it.sub)}" data-cat="${esc(it.cat)}"` : `data-rm-cat="${esc(it.cat)}"`;
+          chips.push(
+            `<span class="maf-chip" style="--cc:${it.color}"><span>${it.icon} ${esc(it.label)}</span><span class="maf-chip-cnt">${itemHere}</span><button type="button" class="maf-chip-x" ${attr} aria-label="Remove ${esc(it.label)} filter" title="Remove filter">✕</button></span>`
+          );
+        }
+      } else if (enabledItems.length <= 3 && !q) {
+        for (const it of enabledItems) {
+          const itemHere = layerShown.filter((m) => m.category === it.cat && (it.kind === "cat" || (m.sub || "") === it.sub)).length;
+          const attr = it.kind === "sub" ? `data-rm-sub="${esc(it.sub)}" data-cat="${esc(it.cat)}"` : `data-rm-cat="${esc(it.cat)}"`;
+          chips.push(
+            `<span class="maf-chip" style="--cc:${it.color}"><span>${it.icon} ${esc(it.label)}</span><span class="maf-chip-cnt">${itemHere}</span><button type="button" class="maf-chip-x" ${attr} aria-label="Remove ${esc(it.label)} filter" title="Remove filter">✕</button></span>`
+          );
+        }
+      }
+    }
+
+    if (PX.state.hideFound) {
+      chips.push(
+        `<span class="maf-chip" style="--cc:var(--good)"><span>Hide found</span><button type="button" class="maf-chip-x" data-clear-hide-found="1" aria-label="Show found markers" title="Show found markers">✕</button></span>`
+      );
+    }
+
+    if (layerShown.length === 0 && otherLayerCounts.length) {
+      const top = otherLayerCounts[0];
+      chips.push(
+        `<button type="button" class="maf-jump-chip" data-jump-layer="${esc(top.id)}" title="Switch to ${esc(top.name)}">0 here · ${esc(top.name)} (${top.count}) →</button>`
+      );
+    }
+
+    if (chips.length > 1 || (catsFiltered && enabledItems.length > 3)) {
+      chips.push(`<button type="button" class="maf-reset" data-reset-all="1">Reset</button>`);
+    }
+
+    if (badge) {
+      const badgeVal =
+        q && !catsFiltered ? "1" : catsFiltered && enabledItems.length <= 3 ? String(enabledItems.length + (q ? 1 : 0)) : hiddenCount ? `${hiddenCount} off` : "1";
+      badge.textContent = badgeVal;
+      badge.classList.remove("hidden");
+    }
+
+    if (chipsEl) {
+      chipsEl.innerHTML = chips.join("");
+      chipsEl.classList.toggle("hidden", !chips.length);
+    }
+    positionFilterPopover();
+  }
+
+  function renderFilterUI() {
+    renderFilterTrees();
+    renderActiveFilterHud();
+  }
+
+  function renderCategories() {
+    renderFilterUI();
   }
 
   function updateProgress() {
@@ -635,13 +1335,13 @@
     MV.init();
     MV.layerId = null;
     MV.history = [];
+    MV._expandedCats = new Set();
+    clearSearchInputs();
+    MV.closeFilterPopover();
     updateHistoryBtn();
     populateLayerSelect();
     renderVersion();
-    $("chk-hide-found").checked = PX.state.hideFound;
-    $("chk-show-labels").checked = PX.state.showLabels;
-    $("chk-zones").checked = PX.state.showZones;
-    renderCategories();
+    syncToggleCheckboxes();
     updateProgress();
     MV.loadLayer(data().layers[0].id, true);
   };
@@ -685,6 +1385,7 @@
     renderConnectors();
     renderLabels(true);
     renderMarkers(true);
+    renderFilterUI();
     if (fit) MV.fit();
     updateZoomClass();
     MV.syncViewport(true);
@@ -828,18 +1529,7 @@
   }
 
   // ---------------- Markers ----------------
-  const SUB_ICONS = {
-    "In-Game Trade": "⇄",
-    "Move Tutor": "🎓",
-    "Service NPC": "🔧",
-    "Prize Exchange": "🎰",
-    "Healer": "💚",
-    "Poké Mart": "🛒",
-    "Shop": "🛒",
-    "Pokémon Center": "🏥",
-    "Fly point": "🚕",
-    "Ominous Stake": "📌",
-  };
+  const SUB_ICONS = PX.SUB_ICONS;
 
   // Raid tables: [species, lowest star, highest star, best odds in %, 1 if Gigantamax]
   function denHtml(den) {
@@ -1059,8 +1749,15 @@
     return lm;
   }
 
-  const passesFilters = (m) =>
-    !PX.state.hiddenCats[PX.state.game].has(m.category) && !(PX.state.hideFound && PX.isFound(m.id));
+  function passesFilters(m) {
+    const g = PX.state.game;
+    if (PX.state.hiddenCats[g]?.has(m.category)) return false;
+    if (PX.state.hiddenSubs[g]?.has(PX.subKeyId(m.category, m.sub || ""))) return false;
+    if (PX.state.hideFound && PX.isFound(m.id)) return false;
+    const q = mapQuery();
+    if (q && !PX.markerMatchesQuery(m, q)) return false;
+    return true;
+  }
 
   // the open marker stays on the map even when its category or "Hide found" would filter it out
   function syncForced() {
@@ -1089,7 +1786,13 @@
     MV.markerLayer.clearLayers();
     MV.leafletMarkers = {};
     MV.mountedZoomMode = null;
+    const filtered = hasMarkerFilter();
     MV.activeMarkers = data().markers.filter((m) => m.layer === MV.layerId && (passesFilters(m) || m.id === MV._forcedId));
+    const el = $("leaflet-map");
+    if (el) {
+      el.classList.toggle("is-filtered", filtered);
+      el.classList.toggle("is-filtered-dom", filtered && MV.activeMarkers.length <= 80);
+    }
     if (!defer) MV.syncViewport(true);
   }
 
@@ -1105,9 +1808,16 @@
     MV.safeBounds = boundsRect(b, TOUCH ? 0.15 : 0.25);
 
     // 1. Markers (far zoom renders non-gym dots on single canvas; mid/near culls DOM markers to viewport)
+    // When actively filtered to a small set, show full DOM markers and keep location markers visible at far zoom.
+    const filtered = hasMarkerFilter();
+    const forceDom = filtered && MV.activeMarkers.length <= 80;
+    const useCanvas = far && !forceDom;
     // Entrance pills would cover a layer of small, separate areas, so it can hide them until you zoom in.
     const pills = z >= (MV.layer().pillZoom ?? -Infinity);
-    const mode = (!far ? "near" : MV.layer().farZoom != null && z < -2.6 ? "dense" : "far") + (pills ? "" : " nopills");
+    const mode =
+      (!useCanvas ? "near" : MV.layer().farZoom != null && z < -2.6 ? "dense" : "far") +
+      (pills ? "" : " nopills") +
+      (filtered ? " flt" : "");
     let needHighlight = false;
     if (force || MV.mountedZoomMode !== mode) {
       MV.markerLayer.clearLayers();
@@ -1119,7 +1829,7 @@
       for (const id of Object.keys(MV.leafletMarkers)) {
         const lm = MV.leafletMarkers[id];
         const m = lm._m;
-        const hideFarLoc = far && m && m.category === "location" && (!isPortalMarker(m) || isExitPortal(m));
+        const hideFarLoc = useCanvas && !filtered && m && m.category === "location" && (!isPortalMarker(m) || isExitPortal(m));
         if (!m || hideFarLoc || (id !== MV.selectedId && !inRect(m.x, m.y, keepRect))) {
           MV.markerLayer.removeLayer(lm);
           delete MV.leafletMarkers[id];
@@ -1128,10 +1838,10 @@
     }
     for (const m of MV.activeMarkers) {
       const keepPortalFar = pills && isPortalMarker(m) && !isExitPortal(m);
-      if (far && m.category === "location" && !keepPortalFar) continue;
+      if (useCanvas && !filtered && m.category === "location" && !keepPortalFar) continue;
       if (MV.leafletMarkers[m.id]) continue;
       if (m.id !== MV.selectedId && !inRect(m.x, m.y, addRect)) continue;
-      const lm = far && m.category !== "gym" && !keepPortalFar ? createCanvasMarker(m) : createDomMarker(m);
+      const lm = useCanvas && m.category !== "gym" && !keepPortalFar ? createCanvasMarker(m) : createDomMarker(m);
       lm.addTo(MV.markerLayer);
       MV.leafletMarkers[m.id] = lm;
       if (m.id === MV.selectedId) needHighlight = true;
