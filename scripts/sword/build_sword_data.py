@@ -245,16 +245,36 @@ def trainers():
         add("gym:" + lab.lower(), "gym", title, zid, S.PIERS_AT if zid == "t0801" else None, party=team(i), badge=badge,
             double=G.trainer(i)["double"], details=f"{note} Win for the {badge} and {item(tm)}.")
     for key, title, zid, pos, sub, tabs, note in S.SETS:
-        ids = [BY_LABEL[n] for _, n in tabs]
-        used.update(ids)
-        m = add("tr:" + key, "trainer", title, zid, pos, sub=sub, party=team(ids[0]), details=note, double=G.trainer(ids[0])["double"])
+        def set_entry(spec):
+            if isinstance(spec, list):
+                ids = [BY_LABEL[n] for n in spec]
+                used.update(ids)
+                return [m for i in ids for m in team(i)], True
+            i = BY_LABEL[spec]
+            used.add(i)
+            return team(i), G.trainer(i)["double"]
+
+        p0, d0 = set_entry(tabs[0][1])
+        m = add("tr:" + key, "trainer", title, zid, pos, sub=sub, party=p0, details=note, double=d0)
         if m:
             m["label"] = tabs[0][0]
-            m["variants"] = [dict(label=t, party=team(i), double=G.trainer(i)["double"]) for (t, _), i in zip(tabs[1:], ids[1:])]
+            m["variants"] = []
+            for lbl, spec in tabs[1:]:
+                p, d = set_entry(spec)
+                m["variants"].append(dict(label=lbl, party=p, double=d))
+    # Overworld double-battle pairs (two separate trainer objects that fight together as one Double Battle)
+    PAIR_TITLES = {
+        "WREPORTERS01": "Interviewers",
+        "WDOCTERS": "Medical Team",
+        "WCOLLEAGUE": "Colleagues",
+        "WMUSICUNIT": "Music Crew",
+        "WKIMODAMESHI": "Daring Couple",
+    }
     seen = set()
     for z in ZONES.values():
         if z.id in ("t0501_g0202", "t0701_g0202"):  # Shield's Gym missions
             continue
+        zone_objs = []
         for o in z.all("trainer"):
             i = G.TRAINER_ID.get(val(o.d, o.t, 2, "Q"))
             if not i or i in used or not W.placed(o):
@@ -262,10 +282,32 @@ def trainers():
             t = G.trainer(i)
             if not t["party"] or G.is_dummy(t):
                 continue
+            zone_objs.append((i, G.TRAINER_LABEL[i], t, o))
+        paired_done = set()
+        by_lab = {lab: (i, t, o) for i, lab, t, o in zone_objs}
+        for i, lab, t, o in zone_objs:
+            if i in paired_done:
+                continue
+            prefix, _, num = lab.rpartition("_")
+            if prefix in PAIR_TITLES and num.isdigit():
+                n = int(num)
+                partner_lab = f"{prefix}_{n + 1:02d}" if n % 2 == 1 else f"{prefix}_{n - 1:02d}"
+                if partner_lab in by_lab:
+                    if n % 2 == 0:
+                        continue
+                    i2, t2, o2 = by_lab[partner_lab]
+                    paired_done.update((i, i2))
+                    seen.update((i, i2))
+                    mid_pos = tuple((a + b) / 2 for a, b in zip(o.pos, o2.pos))
+                    pair_title = f"{PAIR_TITLES[prefix]} {t['name']} & {t2['name']}"
+                    pair_note = f"Double Battle against {t['title']} and {t2['title']}."
+                    add(f"tr:{lab.lower()}", "trainer", pair_title, z.id, mid_pos,
+                        party=t["party"] + t2["party"], double=True, details=pair_note)
+                    continue
             seen.add(i)
-            twin = G.TRAINER_LABEL[i] + "_2"
+            twin = lab + "_2"
             gym = "_g0" in z.id
-            m = add(f"tr:{G.TRAINER_LABEL[i].lower()}", "trainer", t["title"], z.id, o.pos, party=t["party"], double=t["double"],
+            m = add(f"tr:{lab.lower()}", "trainer", t["title"], z.id, o.pos, party=t["party"], double=t["double"],
                     sub="Gym Trainer" if gym else None)
             if m and twin in BY_LABEL:
                 m["label"] = "Before Champion"

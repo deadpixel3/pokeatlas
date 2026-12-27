@@ -2223,8 +2223,21 @@ def main():
                 extra_details = "Disguised as the Radio Tower Director in his 5F office."
             elif cname == "MAP_TEAM_ROCKET_HEADQUARTERS_B3F" and t["const"] == "TRAINER_EXECUTIVE_PETREL_PETREL_2":
                 extra_details = "Disguised as Giovanni in the B3F Executive office; defeating him reveals the password."
-            elif cname == "MAP_ROUTE_34" and t["const"] in ("TRAINER_ACE_TRAINER_F_IRENE", "TRAINER_ACE_TRAINER_F_JENN"):
-                extra_details = "Battles you solo first (or as a Double Battle with her sister if you have 2+ Pokémon) when passing south of Ilex Forest Gatehouse."
+            elif cname == "MAP_ROUTE_34" and t["const"] == "TRAINER_ACE_TRAINER_F_JENN":
+                continue
+            elif cname == "MAP_ROUTE_34" and t["const"] == "TRAINER_ACE_TRAINER_F_IRENE":
+                jenn_id = meta["tr_by_const"].get("TRAINER_ACE_TRAINER_F_JENN")
+                jenn = meta["trainers"].get(jenn_id) if jenn_id else None
+                if jenn and jenn["party"]:
+                    title = "Ace Trainers Irene & Jenn"
+                    t = {**t, "double": True, "party": t["party"] + jenn["party"]}
+                    j_obj = next((o for o in objs_list if o["id"] == be_by_tid.get(jenn_id, {}).get("obj")), None)
+                    if j_obj:
+                        jpt = tile_to_px(cname, j_obj["x"], j_obj["z"], j_obj.get("y", 0))
+                        if jpt:
+                            px = round((px + jpt[1]) / 2)
+                            py = round((py + jpt[2]) / 2)
+                extra_details = "Double Battle against Ace Trainer Irene and Ace Trainer Jenn when passing south of Ilex Forest Gatehouse with 2+ Pokémon (fought solo if you only have 1 Pokémon)."
             elif is_dojo:
                 extra_details = "Post-game Fighting Dojo rematch after obtaining this Gym Leader's Pokégear phone number and calling during their rematch window."
 

@@ -1862,6 +1862,7 @@
       m.category === "hidden_item" ? "hidden-item" : "",
       m.trade ? "has-trade" : "",
       isStoryBattle(m) ? "story-battle" : "",
+      m.double ? "is-double" : "",
     ].filter(Boolean).join(" ");
     return L.divIcon({
       className: "mk-wrap",
@@ -1890,7 +1891,7 @@
     if (!TOUCH) {
       const tipTitle = m.spawns && m.spawns.length > 1 ? `${m.title} (+${m.spawns.length - 1} more)` : m.title;
       lm.bindTooltip(
-        `<b>${esc(tipTitle)}</b><br><span>${esc(PX.catLabel(m.category))} · ${esc(m.map || "")}</span>`,
+        `<b>${esc(tipTitle)}</b><br><span>${esc(PX.catLabel(m.category))}${m.double ? " · Double Battle" : ""} · ${esc(m.map || "")}</span>`,
         { direction: "top", offset: [0, lm._isCanvas ? -6 : -14], className: "mk-tip", opacity: 1 }
       );
     }
@@ -2197,7 +2198,7 @@
     let html = `<div class="drawer-hero">
       ${m.trainerPic ? `<img class="trainer-pic" src="${esc(m.trainerPic)}" alt="" onerror="this.remove()"/>` : heroImg ? `<img class="hero-icon" id="drawer-hero-icon" src="${esc(heroImg)}" alt="" onerror="this.remove()"/>` : ""}
       <div><div class="drawer-title" id="drawer-hero-title">${esc(heroTitle)}</div>
-      <div class="drawer-meta"><a href="#" class="zone-jump" data-layer="${esc(m.layer)}">📍 ${esc(m.map || "")}</a>${m.sub ? ` <span class="pill">${esc(m.sub)}</span>` : ""}${heroLevel != null ? ` <span class="pill" id="drawer-hero-level">Lv. ${esc(heroLevel)}</span>` : ""}${m.tera ? ` <span class="tera-pill">Tera ${PX.typeBadge(m.tera, true)}</span>` : ""}${m.badge ? ` <span class="pill">${esc(m.badge)}</span>` : ""}${m.double ? ` <span class="pill">Double Battle</span>` : ""}</div></div></div>`;
+      <div class="drawer-meta"><a href="#" class="zone-jump" data-layer="${esc(m.layer)}">📍 ${esc(m.map || "")}</a>${m.sub ? ` <span class="pill">${esc(m.sub)}</span>` : ""}${heroLevel != null ? ` <span class="pill" id="drawer-hero-level">Lv. ${esc(heroLevel)}</span>` : ""}${m.tera ? ` <span class="tera-pill">Tera ${PX.typeBadge(m.tera, true)}</span>` : ""}${m.badge ? ` <span class="pill">${esc(m.badge)}</span>` : ""}${m.double ? ` <span class="pill warn">Double Battle</span>` : ""}</div></div></div>`;
 
     if (m.details) {
       const detailsText =
