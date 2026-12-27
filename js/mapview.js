@@ -24,6 +24,7 @@
     history: [],
     selectedId: null,
     _dragging: false,
+    _wheelZooming: false,
     _longPressedId: null,
     _suppressClickUntil: 0,
     _expandedCats: new Set(),
@@ -81,7 +82,7 @@
       maxZoom: 3,
       zoomSnap: 0.25,
       zoomDelta: 0.5,
-      wheelPxPerZoomLevel: 90,
+      scrollWheelZoom: false,
       touchZoom: true,
       tapTolerance: 15,
       bounceAtZoomLimits: false,
@@ -129,6 +130,7 @@
     MV.map.on("mouseout", clearZoneHover);
     let moveRaf = 0;
     MV.map.on("move", () => {
+      if (MV._wheelZooming) return;
       if (!MV.safeBounds || !MV.layerId) return;
       const v = boundsRect(MV.map.getBounds(), 0);
       const s = MV.safeBounds;
@@ -177,6 +179,7 @@
       MV.showLinksAt(x, y);
     });
     bindTouchInteraction();
+    bindSmoothWheelZoom();
     if (window.ResizeObserver) {
       let resizeRaf = 0;
       new ResizeObserver(() => {
@@ -376,6 +379,197 @@
     }, { passive: false });
 
     container.addEventListener("touchcancel", reset, { passive: true });
+  }
+
+  // Smooth, non-blocking wheel & macOS trackpad zoom (replaces Leaflet's ScrollWheelZoom,
+  // which divides macOS deltas by 3*dpr and drops events during its 250ms CSS zoom lock).
+  // Leaves Leaflet's TouchZoom untouched for iPad/touchscreen pinch-zoom.
+  function bindSmoothWheelZoom() {
+    const map = MV.map;
+    const container = map.getContainer();
+    let zooming = false;
+    let gActive = false;
+    let rafId = 0;
+    let settleTimer = 0;
+    let lastFrameTime = 0;
+    let targetZoom = 0;
+    let curZoom = 0;
+    let curCenter = null;
+    let mousePos = null;
+    let lastPointerPos = null;
+
+    const clampZoom = (z) => Math.max(map.getMinZoom(), Math.min(map.getMaxZoom(), z));
+
+    const finish = () => {
+      if (settleTimer) {
+        clearTimeout(settleTimer);
+        settleTimer = 0;
+      }
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      if (!zooming) return;
+      zooming = false;
+      MV._wheelZooming = false;
+      const finalZoom = clampZoom(curZoom);
+      const finalCenter = map._limitCenter(curCenter || map.getCenter(), finalZoom, map.options.maxBounds);
+      map._move(finalCenter, finalZoom);
+      map._moveEnd(true);
+    };
+
+    const abort = () => {
+      if (settleTimer) {
+        clearTimeout(settleTimer);
+        settleTimer = 0;
+      }
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      zooming = false;
+      gActive = false;
+      MV._wheelZooming = false;
+    };
+
+    const scheduleSettle = () => {
+      if (settleTimer) clearTimeout(settleTimer);
+      settleTimer = setTimeout(() => {
+        settleTimer = 0;
+        if (zooming && Math.abs(targetZoom - curZoom) < 0.004) finish();
+      }, 90);
+    };
+
+    const zoomAroundPoint = (nextZoom, point) => {
+      const viewHalf = map.getSize().divideBy(2);
+      const offset = point ? point.subtract(viewHalf) : L.point(0, 0);
+      const anchor = map.unproject(map.project(curCenter, curZoom).add(offset), curZoom);
+      curCenter = map._limitCenter(
+        map.unproject(map.project(anchor, nextZoom).subtract(offset), nextZoom),
+        nextZoom,
+        map.options.maxBounds
+      );
+      curZoom = nextZoom;
+      map._move(curCenter, curZoom, { pinch: true, round: false });
+    };
+
+    const step = (now) => {
+      rafId = 0;
+      if (!zooming) return;
+      const dt = Math.min(50, Math.max(1, now - lastFrameTime));
+      lastFrameTime = now;
+      const diff = targetZoom - curZoom;
+      const nextZoom = Math.abs(diff) < 0.002 ? targetZoom : curZoom + diff * (1 - Math.exp(-dt / 32));
+      if (nextZoom !== curZoom) zoomAroundPoint(nextZoom, mousePos);
+      if (Math.abs(targetZoom - curZoom) >= 0.002) {
+        rafId = requestAnimationFrame(step);
+      } else if (!settleTimer) {
+        finish();
+      }
+    };
+
+    const applyZoomDelta = (deltaZoom, point) => {
+      if (!deltaZoom) return;
+      if (map._animatingZoom && map._onZoomTransitionEnd) map._onZoomTransitionEnd();
+      if (!zooming) {
+        curZoom = map.getZoom();
+        curCenter = map.getCenter();
+        targetZoom = clampZoom(curZoom + deltaZoom);
+        if (targetZoom === curZoom) return;
+        zooming = true;
+        MV._wheelZooming = true;
+        map._stop();
+        map._moveStart(true, false);
+      } else {
+        targetZoom = clampZoom(targetZoom + deltaZoom);
+      }
+      mousePos = point;
+      scheduleSettle();
+      if (!rafId) {
+        lastFrameTime = performance.now();
+        rafId = requestAnimationFrame(step);
+      }
+    };
+
+    container.addEventListener("mousemove", (e) => {
+      lastPointerPos = map.mouseEventToContainerPoint(e);
+    }, { passive: true });
+
+    container.addEventListener("mousedown", () => {
+      if (zooming) finish();
+    }, { passive: true });
+
+    map.on("viewprereset", abort);
+    map.on("zoomanim", abort);
+    map.on("dragstart", () => {
+      if (zooming) {
+        abort();
+        map.fire("zoomend");
+      }
+    });
+
+    container.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (gActive) return;
+      let dy = e.deltaY;
+      if (!dy) return;
+      if (e.deltaMode === 1) dy *= 32;
+      else if (e.deltaMode === 2) dy *= 320;
+      const pxPerZoom = e.ctrlKey ? 65 : 150;
+      const deltaZoom = Math.max(-1.5, Math.min(1.5, -dy / pxPerZoom));
+      const pt = map.mouseEventToContainerPoint(e);
+      lastPointerPos = pt;
+      applyZoomDelta(deltaZoom, pt);
+    }, { passive: false });
+
+    // macOS Safari trackpad pinch emits GestureEvents instead of ctrl+wheel.
+    // Skip on touch devices so iPad Safari's native 2-finger TouchZoom is never double-handled.
+    if (!TOUCH) {
+      let gStartZoom = 0;
+      let gStartScale = 1;
+
+      const gesturePoint = (e) =>
+        e.clientX || e.clientY ? map.mouseEventToContainerPoint(e) : lastPointerPos || map.getSize().divideBy(2);
+
+      container.addEventListener("gesturestart", (e) => {
+        e.preventDefault();
+        if (map._animatingZoom && map._onZoomTransitionEnd) map._onZoomTransitionEnd();
+        if (zooming) finish();
+        gActive = true;
+        gStartScale = e.scale || 1;
+        gStartZoom = map.getZoom();
+        curZoom = gStartZoom;
+        curCenter = map.getCenter();
+        targetZoom = gStartZoom;
+        mousePos = gesturePoint(e);
+        zooming = true;
+        MV._wheelZooming = true;
+        map._stop();
+        map._moveStart(true, false);
+      }, { passive: false });
+
+      container.addEventListener("gesturechange", (e) => {
+        e.preventDefault();
+        if (!gActive || !zooming) return;
+        const scale = (e.scale || 1) / gStartScale;
+        if (!(scale > 0)) return;
+        const nextZoom = clampZoom(gStartZoom + Math.log2(scale));
+        const pt = gesturePoint(e);
+        mousePos = pt;
+        if (nextZoom !== curZoom) {
+          targetZoom = nextZoom;
+          zoomAroundPoint(nextZoom, pt);
+        }
+      }, { passive: false });
+
+      container.addEventListener("gestureend", (e) => {
+        e.preventDefault();
+        if (!gActive) return;
+        gActive = false;
+        finish();
+      }, { passive: false });
+    }
   }
 
   // Below this zoom, markers are drawn as canvas dots. A layer with thousands of markers sets its own.
