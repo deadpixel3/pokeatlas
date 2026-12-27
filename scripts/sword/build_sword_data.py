@@ -527,6 +527,39 @@ def places():
                 continue
             add(f"door:{pid}:{t}", "location", f"To {name}", z.id, o.pos, sub="Entrance",
                 targetPoint=dict(layer=tp.layer, x=round(bx), y=round(by), name=name))
+    # Seamless DLC caves (same area as overworld, no warp object) and stadiums/Energy Plant (behind undrawn lobbies)
+    extra_portals = [
+        ("wr0210_south", "isle", "Training Lowlands", 9455, 4410, "Warm-Up Tunnel", 4750, 10610),
+        ("wr0210_north", "isle", "Potbottom Desert", 9125, 3625, "Warm-Up Tunnel", 4230, 9625),
+        ("wr0205_nw", "isle", "Training Lowlands", 8385, 5385, "Brawlers' Cave", 4340, 7385),
+        ("wr0205_ne", "isle", "Challenge Road", 9325, 5775, "Brawlers' Cave", 6150, 7945),
+        ("wr0205_sw", "isle", "Soothing Wetlands", 7865, 6545, "Brawlers' Cave", 3760, 8620),
+        ("wr0205_se", "isle", "Workout Sea", 8715, 6595, "Brawlers' Cave", 4700, 8955),
+        ("wr0207_n", "isle", "Challenge Beach", 5295, 6875, "Courageous Cavern", 4560, 880),
+        ("wr0207_sw", "isle", "Loop Lagoon", 5210, 8130, "Courageous Cavern", 4480, 2825),
+        ("wr0207_e", "isle", "Fields of Honor", 6825, 8500, "Courageous Cavern", 6045, 2895),
+        ("wr0307_low", "tundra", "Snowslide Slope", 4185, 2275, "Tunnel to the Top", 230, 6530),
+        ("wr0307_up", "tundra", "Snowslide Slope", 4130, 1965, "Tunnel to the Top", 225, 6085),
+        ("wr0307_n", "tundra", "Path to the Peak", 5365, 1025, "Tunnel to the Top", 2110, 4710),
+        ("wr0311_foot", "tundra", "Giant's Foot", 6175, 5040, "Roaring-Sea Caves", 5260, 6820),
+        ("wr0311_pass", "tundra", "Three-Point Pass", 7225, 5240, "Roaring-Sea Caves", 6840, 7030),
+        ("wr0311_sea", "tundra", "Frigid Sea", 7305, 4015, "Roaring-Sea Caves", 7060, 5180),
+        ("wr0311_ledge", "tundra", "Frigid Sea", 7175, 3555, "Roaring-Sea Caves", 6770, 4760),
+        ("wr0322_up", "tundra", "Ballimere Lake", 5050, 7930, "Lakeside Cave", 200, 10020),
+        ("wr0322_low", "tundra", "Ballimere Lake", 5160, 8320, "Lakeside Cave", 225, 10580),
+        ("t0301_g0102", "galar", "Turffield", 955, 8845, "Turffield Stadium", 3175, 3600),
+        ("t0401_g0102", "galar", "Hulbury", 5991, 8685, "Hulbury Stadium", 3290, 10540),
+        ("c0101_g0102", "galar", "Motostoke", 3699, 10895, "Motostoke Stadium", 2406, 11610),
+        ("t0501_g0102", "galar", "Stow-on-Side", 841, 6610, "Stow-on-Side Stadium", 3922, 2950),
+        ("t0601_g0104", "galar", "Ballonlea", 1980, 4800, "Ballonlea Stadium", 8495, 11250),
+        ("t0701_g0102", "galar", "Circhester", 6610, 2050, "Circhester Stadium", 7958, 6740),
+        ("d0602", "galar", "Hammerlocke", 4929, 6995, "Energy Plant", 2155, 10460),
+    ]
+    for slug, olayer, omap, ox, oy, imap, ix, iy in extra_portals:
+        MARKERS.append(dict(id=f"sw:door:extra:{slug}:in", layer=olayer, category="location", title=f"To {imap}",
+                            map=omap, x=ox, y=oy, sub="Entrance", targetPoint=dict(layer="dungeons", x=ix, y=iy, name=imap), _door=False))
+        MARKERS.append(dict(id=f"sw:door:extra:{slug}:out", layer="dungeons", category="location", title=f"To {omap}",
+                            map=imap, x=ix, y=iy, sub="Entrance", targetPoint=dict(layer=olayer, x=ox, y=oy, name=omap), _door=False))
 
 
 # ---------- wild encounters ----------

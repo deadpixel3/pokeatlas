@@ -1651,7 +1651,7 @@
       const isExit = isExitPortal(m);
       const rawName = (m.targetPoint && m.targetPoint.name) || m.title.replace(/^(Entrance:\s*|Exit to\s*)/i, "");
       const shortName = rawName.replace(/\s*\([^)]*\)$/, "").replace(/ City Gym$/, " Gym").replace(/ Island Gym$/, " Gym");
-      const iconChar = isExit ? "↩" : /Cave|Moon|Tunnel|Victory|Seafoam/i.test(rawName) ? "⛰️" : /Forest/i.test(rawName) ? "🌲" : /Gym|Dojo/i.test(rawName) ? "🏛️" : "🚪";
+      const iconChar = isExit ? "↩" : /Cave|Moon|Tunnel|Victory|Seafoam/i.test(rawName) ? "⛰️" : /Forest/i.test(rawName) ? "🌲" : /Gym|Dojo|Stadium/i.test(rawName) ? "🏛️" : "🚪";
       return L.divIcon({
         className: "mk-wrap mk-portal-wrap",
         html: `<div class="mk cat-location portal ${isExit ? "portal-exit" : ""}" data-mid="${esc(m.id)}" style="--cc:#38bdf8"><span class="mk-emoji">${iconChar}</span><span class="portal-lbl">${esc(shortName)}</span></div>`,
