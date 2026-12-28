@@ -18,9 +18,10 @@ function getCorsHeaders(request) {
     /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
 
   if (allowed) {
+    const reqHeaders = request.headers.get("Access-Control-Request-Headers");
     headers["Access-Control-Allow-Origin"] = origin;
     headers["Access-Control-Allow-Methods"] = "GET, PUT, OPTIONS";
-    headers["Access-Control-Allow-Headers"] = "Content-Type, X-Sync-Code";
+    headers["Access-Control-Allow-Headers"] = reqHeaders || "Content-Type, X-Sync-Code, Cache-Control, Pragma";
     headers["Access-Control-Max-Age"] = "86400";
   }
   return headers;

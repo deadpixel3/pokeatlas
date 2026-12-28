@@ -270,14 +270,14 @@
       headers: {
         "X-Sync-Code": code,
       },
-      cache: "no-store",
-      keepalive,
     };
+    if (keepalive) opts.keepalive = true;
     if (payload !== undefined) {
       opts.headers["Content-Type"] = "application/json";
       opts.body = JSON.stringify(payload);
     }
-    const res = await fetch(apiEndpoint(), opts);
+    const url = method === "GET" ? `${apiEndpoint()}?_=${Date.now()}` : apiEndpoint();
+    const res = await fetch(url, opts);
     let json = null;
     try {
       json = await res.json();
