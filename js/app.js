@@ -468,6 +468,10 @@
         e.preventDefault();
         PX.mapView.toggleFilterPopover && PX.mapView.toggleFilterPopover();
       } else if (e.key === "Escape") {
+        if (PX.sync && PX.sync.isModalOpen()) {
+          PX.sync.closeModal();
+          return;
+        }
         if (PX.mapView.isFilterPopoverOpen && PX.mapView.isFilterPopoverOpen()) {
           PX.mapView.closeFilterPopover();
           return;
@@ -495,5 +499,6 @@
   syncSidebarUI();
   syncSidebarTabUI();
   bind();
+  PX.sync && PX.sync.init();
   route();
 })();

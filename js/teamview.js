@@ -20,6 +20,7 @@
     const t = teams();
     t[PX.state.game] = arr.slice(0, 6);
     localStorage.setItem(KEY, JSON.stringify(t));
+    PX.sync && PX.sync.markField(`teams:${PX.state.game}`);
   }
   TV.add = (name) => {
     const t = team();
@@ -282,6 +283,10 @@
   };
 
   TV.show = () => render();
+
+  document.addEventListener("px:sync", () => {
+    if (PX.state.view === "team" && PX.state.data) render();
+  });
 
   function render() {
     const d = PX.state.data;

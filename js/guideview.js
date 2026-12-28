@@ -36,7 +36,10 @@
   }
   function saveCurrent(id) {
     try {
-      if (id) localStorage.setItem(curKey(), id);
+      if (!id) return;
+      const prev = localStorage.getItem(curKey());
+      localStorage.setItem(curKey(), id);
+      if (prev !== id && PX.sync) PX.sync.markField(`guideCur:${PX.state.game}`);
     } catch (_) {}
   }
 
@@ -59,6 +62,7 @@
     if (checked) s.add(chId);
     else s.delete(chId);
     saveDone(s);
+    PX.sync && PX.sync.recordOp("guideDone", PX.state.game, chId, checked);
     if (PX.state.view === "guide") renderSide();
     syncSidebarHeader();
     // keep checkboxes synced between full-screen guide and map sidebar
@@ -298,6 +302,11 @@
   });
   document.addEventListener("px:caught", () => {
     GV.syncCaught();
+  });
+  document.addEventListener("px:sync", () => {
+    if (!PX.state.data || !PX.state.data.guide) return;
+    if (PX.state.view === "guide") GV.show(GV.current);
+    GV.syncSidebar();
   });
 
   GV.onGameLoaded = () => {

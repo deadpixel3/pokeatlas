@@ -7,7 +7,7 @@
   <meta name="description" content="Interactive maps, walkthroughs, Pokédex, team builder and type chart for Pokémon FireRed, LeafGreen, Emerald, HeartGold, SoulSilver, Let's Go Pikachu/Eevee, Sword, and Scarlet." />
   <link rel="icon" href="assets/sprites/items/pokeball.png?v=42" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" crossorigin="" onerror="this.onerror=null;this.href='https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'" />
-  <link rel="stylesheet" href="styles.css?v=69" />
+  <link rel="stylesheet" href="styles.css?v=70" />
   <link rel="preload" as="script" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js" crossorigin="" />
   <script>
     (function () {
@@ -85,6 +85,14 @@
         <input id="search-input" type="search" aria-label="Search items, Pokémon, trainers and places" placeholder="Search items, Pokémon, trainers, places…  ( / )" autocomplete="off" />
         <div id="search-results" class="search-results hidden"></div>
       </div>
+
+      <button id="btn-sync" class="sync-btn" type="button" data-sync-state="off" title="Set up cloud sync across devices" aria-label="Cloud Sync">
+        <svg class="sync-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z" />
+        </svg>
+        <span class="sync-btn-dot" aria-hidden="true"></span>
+        <span class="sync-btn-label">Sync</span>
+      </button>
     </header>
 
     <!-- ===== MAP VIEW ===== -->
@@ -262,6 +270,16 @@
       <div id="drawer-body" class="drawer-body"></div>
     </aside>
 
+    <div id="sync-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="sync-modal-title">
+      <div class="modal-card sync-modal-card">
+        <div class="modal-head">
+          <h2 id="sync-modal-title">Cloud Sync</h2>
+          <button id="btn-close-sync" class="icon-btn" type="button" title="Close (Esc)" aria-label="Close Cloud Sync">✕</button>
+        </div>
+        <div id="sync-modal-body" class="modal-body"></div>
+      </div>
+    </div>
+
     <div id="hover-tooltip" class="hover-tooltip hidden"></div>
     <div id="toast" class="toast hidden"></div>
     <div id="loading" class="loading">
@@ -286,12 +304,13 @@
     }, 12000);
   </script>
 
-  <script src="js/util.js?v=72"></script>
-  <script src="js/mapview.js?v=62"></script>
+  <script src="js/util.js?v=73"></script>
+  <script src="js/sync.js?v=1"></script>
+  <script src="js/mapview.js?v=63"></script>
   <script src="js/dexview.js?v=55"></script>
-  <script src="js/teamview.js?v=51"></script>
+  <script src="js/teamview.js?v=52"></script>
   <script src="js/typesview.js?v=47"></script>
-  <script src="js/guideview.js?v=53"></script>
-  <script src="js/app.js?v=56"></script>
+  <script src="js/guideview.js?v=54"></script>
+  <script src="js/app.js?v=57"></script>
 </body>
 </html>

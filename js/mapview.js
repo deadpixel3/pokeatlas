@@ -1140,6 +1140,14 @@
       updateProgress();
       renderFilterUI();
       if (e.detail && e.detail.id) refreshMarker(e.detail.id);
+      else if (e.detail && e.detail.all) renderMarkers();
+    });
+    document.addEventListener("px:sync", () => {
+      if (!PX.state.data) return;
+      document.querySelectorAll(".ver-btn").forEach((b) => b.classList.toggle("active", b.dataset.ver === PX.state.ver));
+      renderMarkers();
+      updateProgress();
+      renderFilterUI();
     });
     document.addEventListener("px:caught", (e) => {
       syncZoneCaughtCount();

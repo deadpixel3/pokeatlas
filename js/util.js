@@ -600,6 +600,7 @@
   // ---------- Progress persistence ----------
   const PROG_KEY = "pokeatlas_progress_v2";
   const CAUGHT_KEY = "pokeatlas_caught_v1";
+  let _lastSavedVer = null;
   PX.loadProgress = () => {
     let obj = {};
     try {
@@ -636,22 +637,25 @@
       PX.state.encShowMatchups = !!prefs.encShowMatchups;
       PX.state.encHideLocked = !!prefs.encHideLocked;
     } catch (_) {}
+    _lastSavedVer = PX.state.ver || "BOTH";
   };
-  PX.saveProgress = () => {
+  PX.saveProgress = (fromToggle = false) => {
     const obj = {};
     for (const [g, s] of Object.entries(PX.state.progress)) obj[g] = [...s];
     try {
       localStorage.setItem(PROG_KEY, JSON.stringify(obj));
     } catch (_) {}
+    if (!fromToggle && PX.sync) PX.sync.scheduleReplace();
   };
-  PX.saveCaught = () => {
+  PX.saveCaught = (fromToggle = false) => {
     const obj = {};
     for (const [g, s] of Object.entries(PX.state.caught)) obj[g] = [...s];
     try {
       localStorage.setItem(CAUGHT_KEY, JSON.stringify(obj));
     } catch (_) {}
+    if (!fromToggle && PX.sync) PX.sync.scheduleReplace();
   };
-  PX.savePrefs = () => {
+  PX.savePrefs = (fromSync = false) => {
     const hc = {};
     const hs = {};
     for (const [g, s] of Object.entries(PX.state.hiddenCats)) hc[g] = [...s];
@@ -676,6 +680,9 @@
         })
       );
     } catch (_) {}
+    const verChanged = _lastSavedVer !== null && _lastSavedVer !== PX.state.ver;
+    _lastSavedVer = PX.state.ver;
+    if (!fromSync && verChanged && PX.sync) PX.sync.markField("ver");
   };
   PX.found = () => PX.state.progress[PX.state.game] || new Set();
   PX.isFound = (id) => PX.found().has(id);
@@ -684,7 +691,8 @@
     const on = val === undefined ? !s.has(id) : val;
     if (on) s.add(id);
     else s.delete(id);
-    PX.saveProgress();
+    PX.saveProgress(true);
+    PX.sync && PX.sync.recordOp("progress", PX.state.game, id, on);
     document.dispatchEvent(new CustomEvent("px:progress", { detail: { id, on } }));
     return on;
   };
@@ -698,7 +706,8 @@
     const on = val === undefined ? !s.has(k) : !!val;
     if (on) s.add(k);
     else s.delete(k);
-    PX.saveCaught();
+    PX.saveCaught(true);
+    PX.sync && PX.sync.recordOp("caught", PX.state.game, k, on);
     document.dispatchEvent(new CustomEvent("px:caught", { detail: { key: k, name, on } }));
     return on;
   };
